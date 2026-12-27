@@ -291,6 +291,27 @@ class RMSVECardEditor extends BaseElement {
         </div>
 
         <div class="section">
+          <div class="section-title">Charge de nuit</div>
+          ${customElements.get('ha-selector') ? html`
+            <ha-selector
+              .hass=${this.hass}
+              .selector=${{ entity: { domain: ['input_boolean', 'switch'] } }}
+              .value=${this._config.night_entity || ''}
+              @value-changed=${(ev) => this._updateConfig({ night_entity: ev.detail.value || undefined })}
+            ></ha-selector>
+          ` : html`
+            <ha-textfield
+              label="Entité"
+              .value=${this._config.night_entity || ''}
+              @input=${(ev) => this._updateConfig({ night_entity: ev.target.value || undefined })}
+            ></ha-textfield>
+          `}
+          <div class="hint" style="margin-top:10px;">
+            Facultatif. Entité qui demande la charge pour cette nuit : elle remplace alors le bouton HC/HP. Sans entité, le bouton commande directement l'action HC/HP du RMS.
+          </div>
+        </div>
+
+        <div class="section">
           <div class="section-title">SOC véhicule</div>
           ${this._toggle('show_vehicle_soc_section', 'Afficher la section SOC véhicule dans la carte')}
           <div class="hint" style="margin-top:10px;">
@@ -1634,17 +1655,15 @@ class RMSVECard extends BaseElement {
     await this.hass.callService('switch', enabled ? 'turn_on' : 'turn_off', { entity_id: entity });
   }
 
-  async _setHcEnabled(enabled) {
-    const entity = this._resolved?.hc_switch;
-    if (!entity) return;
-    await this.hass.callService('switch', enabled ? 'turn_on' : 'turn_off', { entity_id: entity });
+  // « Cette nuit » si un bouton de charge de nuit est configuré, sinon l'action HC/HP du RMS.
+  _hcEntity() {
+    return this._config.night_entity || this._resolved?.hc_switch;
   }
 
-  async _toggleHcEnabled() {
-    const entity = this._resolved?.hc_switch;
-    if (!entity) return;
-    const enabled = this._stateObj(entity)?.state === 'on';
-    await this._setHcEnabled(!enabled);
+  async _toggleHc() {
+    const entity_id = this._hcEntity();
+    if (!entity_id) return;
+    await this.hass.callService('homeassistant', 'toggle', { entity_id });
   }
 
   _showMoreInfo(entityId) {
@@ -1746,7 +1765,7 @@ class RMSVECard extends BaseElement {
     const targetSocMax = Number(targetSocState?.attributes?.max ?? 100);
     const socLimitState = this._stateObj(this._resolved?.soc_limit_enabled);
     const socLimitEnabled = socLimitState?.state === 'on';
-    const hcEnabled = this._stateObj(this._resolved?.hc_switch)?.state === 'on';
+    const hcEnabled = this._stateObj(this._hcEntity())?.state === 'on';
     const vehicleSoc = this._vehicleSocValue();
     const manualMin = Number(manualState?.attributes?.min ?? 1);
     const manualMax = Number(manualState?.attributes?.max ?? 32);
@@ -1882,16 +1901,17 @@ class RMSVECard extends BaseElement {
   }
 
   _hcButton(enabled) {
-    const disabled = !this._resolved?.hc_switch;
+    const disabled = !this._hcEntity();
+    const night = Boolean(this._config.night_entity);
     return html`
       <button
         class="mode-btn mode-hchp ${enabled ? 'active' : ''}"
         ?disabled=${disabled}
-        @click=${() => this._toggleHcEnabled()}
-        title="Activer ou désactiver HC/HP"
+        @click=${() => this._toggleHc()}
+        title=${night ? 'Demander ou annuler la charge pour cette nuit' : 'Activer ou désactiver HC/HP'}
       >
         <ha-icon class="mode-icon" icon="mdi:clock-outline"></ha-icon>
-        <div>HC/HP</div>
+        <div>${night ? 'Cette nuit' : 'HC/HP'}</div>
       </button>
     `;
   }

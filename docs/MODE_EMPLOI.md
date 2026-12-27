@@ -103,6 +103,8 @@ L'interrupteur **GPIO 5 - HC/HP** permet de forcer l'action :
 - **ON** : heures creuses forcées pendant 24 h ;
 - **OFF** : retire le forçage. Si la plage programmée est en cours, l'action est forcée à OFF pendant 8 h.
 
+Dans la carte RMS VE, le bouton **HC/HP** commande cette action. Si vous indiquez une entité dans **Charge de nuit** (éditeur de la carte), il devient **Cette nuit** et commande cette entité.
+
 Si **Utiliser SOC véhicule cible** est actif, l'action HC/HP est aussi forcée à OFF pendant 8 h quand la cible est atteinte.
 
 ## 7. Réglages au redémarrage du RMS
