@@ -71,6 +71,8 @@ L’intégration permet de choisir quelle intensité utiliser pour certains comp
 | Intensité principale | Utilise le réglage normal du routeur |
 | Intensité secondaire | Active le GPIO14 pour utiliser le second jeu d’intensité configuré dans le routeur |
 
+L’interrupteur **Utiliser l'intensité secondaire** montre et commande directement cette sortie GPIO14.
+
 Réglages disponibles :
 
 - **Mode Manuel - source intensité**

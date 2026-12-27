@@ -26,7 +26,7 @@ async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> Non
             coordinator,
             api,
             entry,
-            name="GPIO 14 - Utilisation I secondaire",
+            name="Utiliser l'intensité secondaire",
             unique_suffix="gpio14_secondary_current",
             action_key=CONF_GPIO14_ACTION_NUMBER,
             default_action=0,
