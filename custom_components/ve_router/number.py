@@ -4,6 +4,7 @@ from typing import Any
 
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -26,7 +27,6 @@ PARAMS: dict[str, dict[str, Any]] = {
         "step": 1,
         "unit": "A",
         "icon": "mdi:current-ac",
-        "cast": "float",
     },
     "I_max": {
         "name": "Courant charge max",
@@ -35,25 +35,22 @@ PARAMS: dict[str, dict[str, Any]] = {
         "step": 1,
         "unit": "A",
         "icon": "mdi:current-ac",
-        "cast": "float",
     },
     "I_min_c1": {
         "name": "Courant charge min 2",
-        "min": 1,
+        "min": 0,
         "max": 32,
         "step": 1,
         "unit": "A",
         "icon": "mdi:current-ac",
-        "cast": "float",
     },
     "I_max1": {
         "name": "Courant charge max 2",
-        "min": 1,
+        "min": 0,
         "max": 32,
         "step": 1,
         "unit": "A",
         "icon": "mdi:current-ac",
-        "cast": "float",
     },
     "U_reseau": {
         "name": "Tension réseau",
@@ -62,7 +59,6 @@ PARAMS: dict[str, dict[str, Any]] = {
         "step": 1,
         "unit": "V",
         "icon": "mdi:sine-wave",
-        "cast": "float",
     },
     "P_charge_min": {
         "name": "P charge min",
@@ -71,7 +67,6 @@ PARAMS: dict[str, dict[str, Any]] = {
         "step": 10,
         "unit": "W",
         "icon": "mdi:flash",
-        "cast": "float",
     },
     "P_charge_max": {
         "name": "P charge max",
@@ -80,7 +75,6 @@ PARAMS: dict[str, dict[str, Any]] = {
         "step": 10,
         "unit": "W",
         "icon": "mdi:flash-alert",
-        "cast": "float",
     },
     "t_depassement": {
         "name": "Temps dépassement",
@@ -89,7 +83,6 @@ PARAMS: dict[str, dict[str, Any]] = {
         "step": 1,
         "unit": "s",
         "icon": "mdi:timer-outline",
-        "cast": "int",
     },
     "PAbonneReseau": {
         "name": "P abonnement réseau",
@@ -98,7 +91,6 @@ PARAMS: dict[str, dict[str, Any]] = {
         "step": 100,
         "unit": "W",
         "icon": "mdi:home-lightning-bolt",
-        "cast": "float",
     },
     "t_delay_boucle": {
         "name": "Temps d'attente entre traitements",
@@ -107,7 +99,6 @@ PARAMS: dict[str, dict[str, Any]] = {
         "step": 10,
         "unit": "ms",
         "icon": "mdi:timer-cog-outline",
-        "cast": "int",
     },
     "P_seuil_regul": {
         "name": "Seuil de régulation",
@@ -116,16 +107,38 @@ PARAMS: dict[str, dict[str, Any]] = {
         "step": 10,
         "unit": "W",
         "icon": "mdi:tune",
-        "cast": "float",
     },
     "I_charge_manual1": {
         "name": "I charge manual 2",
-        "min": 1,
+        "min": 0,
         "max": 32,
         "step": 1,
         "unit": "A",
         "icon": "mdi:lightning-bolt",
-        "cast": "float",
+    },
+    "I_charge_manualDef": {
+        "name": "Courant manuel au démarrage",
+        "min": 0,
+        "max": 32,
+        "step": 1,
+        "unit": "A",
+        "icon": "mdi:restart",
+    },
+    "bandeMorte": {
+        "name": "Bande morte",
+        "min": 0,
+        "max": 100,
+        "step": 1,
+        "unit": "W",
+        "icon": "mdi:arrow-collapse-horizontal",
+    },
+    "fact_Icharge": {
+        "name": "Facteur de correction I charge",
+        "min": 0,
+        "max": 2,
+        "step": 0.01,
+        "unit": None,
+        "icon": "mdi:math-compass",
     },
 }
 
@@ -184,9 +197,9 @@ class VERouterManualCurrentNumber(VERouterBaseNumber):
         return value if value >= min_value else min_value
 
     @property
-    def native_value(self) -> float:
-        value = float(self.coordinator.data.get("I_charge_manual", self.native_min_value))
-        return min(max(value, self.native_min_value), self.native_max_value)
+    def native_value(self) -> float | None:
+        value = self.coordinator.data.get("I_charge_manual")
+        return None if value is None else float(value)
 
     async def async_set_native_value(self, value: float) -> None:
         await self._api.set_current(float(value))
@@ -267,7 +280,6 @@ class VERouterParamNumber(VERouterBaseNumber):
         cfg = PARAMS[param_key]
 
         self._param_key = param_key
-        self._cast = cfg["cast"]
         self._min = cfg["min"]
         self._max = cfg["max"]
 
@@ -286,35 +298,13 @@ class VERouterParamNumber(VERouterBaseNumber):
         return float(self._max)
 
     @property
-    def native_value(self) -> float:
-        return float(self.coordinator.data.get(self._param_key, self._min))
+    def native_value(self) -> float | None:
+        value = self.coordinator.data.get("params", {}).get(self._param_key)
+        return None if value is None else float(value)
 
     async def async_set_native_value(self, value: float) -> None:
-        current = dict(self.coordinator.data)
-
-        payload: dict[str, Any] = {
-            "I_min_c": float(current.get("I_min_c", 1)),
-            "I_max": float(current.get("I_max", 32)),
-            "I_min_c1": float(current.get("I_min_c1", 1)),
-            "I_max1": float(current.get("I_max1", 32)),
-            "U_reseau": float(current.get("U_reseau", 240)),
-            "P_charge_min": float(current.get("P_charge_min", 1300)),
-            "P_charge_max": float(current.get("P_charge_max", -300)),
-            "t_depassement": int(current.get("t_depassement", 15)),
-            "t_delay_boucle": int(current.get("t_delay_boucle", 1000)),
-            "ecran_type": int(current.get("ecran_type", 0)),
-            "maxWhInput": int(current.get("maxWhInput", 0)),
-            "DateHoraireDeFin": int(current.get("DateHoraireDeFin", 0)),
-            "P_seuil_regul": float(current.get("P_seuil_regul", 0)),
-            "fact_Icharge": float(current.get("fact_Icharge", 0)),
-            "PAbonneReseau": float(current.get("PAbonneReseau", 9000)),
-            "I_charge_manual1": float(current.get("I_charge_manual1", 12)),
-        }
-
-        if self._cast == "int":
-            payload[self._param_key] = int(value)
-        else:
-            payload[self._param_key] = float(value)
-
-        await self._api.save_params(payload)
+        try:
+            await self._api.update_param(self._param_key, value)
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
         await self.coordinator.async_request_refresh()

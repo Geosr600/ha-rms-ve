@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -22,10 +23,15 @@ from .const import (
     MANUFACTURER,
     MODEL,
     MODE_BY_LABEL,
+    MODE_AUTO,
     MODE_MANUEL,
     MODE_LABELS,
+    MODE_SEMI_AUTO,
     PLUG_ACTIONS,
 )
+
+# Seuls modes proposés par la page BorneVE du RMS pour le démarrage.
+DEFAULT_MODES = (MODE_AUTO, MODE_SEMI_AUTO, MODE_MANUEL)
 
 
 async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> None:
@@ -33,6 +39,7 @@ async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> Non
     async_add_entities(
         [
             VERouterModeSelect(data["coordinator"], data["api"], entry),
+            VERouterDefaultModeSelect(data["coordinator"], data["api"], entry),
             VERouterOnPlugActionSelect(entry),
             VERouterOnUnplugActionSelect(entry),
             VERouterManualIntensitySourceSelect(entry),
@@ -58,7 +65,7 @@ class VERouterModeSelect(CoordinatorEntity, SelectEntity):
             mode = int(self.coordinator.data.get("mode"))
         except (TypeError, ValueError):
             mode = None
-        return MODE_LABELS.get(mode, self._attr_options[0])
+        return MODE_LABELS.get(mode)
 
     async def async_select_option(self, option: str) -> None:
         mode = MODE_BY_LABEL[option]
@@ -69,6 +76,42 @@ class VERouterModeSelect(CoordinatorEntity, SelectEntity):
             self._entry,
             target_mode=mode,
         )
+        await self.coordinator.async_request_refresh()
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return DeviceInfo(
+            identifiers={(DOMAIN, self._entry.entry_id)},
+            name=self._entry.title,
+            manufacturer=MANUFACTURER,
+            model=MODEL,
+        )
+
+
+class VERouterDefaultModeSelect(CoordinatorEntity, SelectEntity):
+    """Mode repris par le RMS à son redémarrage (modeChargeDefaut)."""
+
+    _attr_name = "Mode au démarrage du RMS"
+    _attr_icon = "mdi:restart"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator, api, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._api = api
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_modeChargeDefaut"
+        self._attr_options = [MODE_LABELS[mode] for mode in DEFAULT_MODES]
+
+    @property
+    def current_option(self):
+        mode = self.coordinator.data.get("params", {}).get("modeChargeDefaut")
+        return MODE_LABELS[mode] if mode in DEFAULT_MODES else None
+
+    async def async_select_option(self, option: str) -> None:
+        try:
+            await self._api.update_param("modeChargeDefaut", MODE_BY_LABEL[option])
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
         await self.coordinator.async_request_refresh()
 
     @property

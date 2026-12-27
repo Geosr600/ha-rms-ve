@@ -84,6 +84,11 @@ class VERouterForceActionSwitch(CoordinatorEntity, SwitchEntity):
         )
 
     @property
+    def available(self) -> bool:
+        # 0 = numéro d'action non configuré ; côté RMS, l'action 0 est le triac.
+        return super().available and self._num_action > 0
+
+    @property
     def is_on(self) -> bool | None:
         actions = (self.coordinator.data or {}).get("actions", {})
         action = actions.get(self._num_action)
@@ -95,6 +100,8 @@ class VERouterForceActionSwitch(CoordinatorEntity, SwitchEntity):
 
         if force > 0:
             return True
+        if force < 0:
+            return False
         if force == 0 and real_state is not None:
             return bool(real_state)
         return self._fallback_state

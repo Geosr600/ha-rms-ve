@@ -16,10 +16,11 @@ async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> Non
 
 
 class _BaseBinary(CoordinatorEntity, BinarySensorEntity):
-    def __init__(self, coordinator, entry, name, unique, key, icon, enabled=True, diagnostic=False):
+    def __init__(self, coordinator, entry, name, unique, key, icon, enabled=True, diagnostic=False, on_value=1):
         super().__init__(coordinator)
         self._entry = entry
         self._key = key
+        self._on_value = on_value
         self._attr_name = name
         self._attr_unique_id = f"{entry.entry_id}_{unique}"
         self._attr_icon = icon
@@ -29,7 +30,7 @@ class _BaseBinary(CoordinatorEntity, BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return int(self.coordinator.data.get(self._key, 0)) == 1
+        return int(self.coordinator.data.get(self._key, 0)) == self._on_value
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -47,5 +48,6 @@ class VERouterAutoRegulationAvailableBinarySensor(_BaseBinary):
 
 
 class VERouterInternalHCBinarySensor(_BaseBinary):
+    # enabIntHC : 0 = pas d'action HC, 1 = heures pleines, 2 = heures creuses.
     def __init__(self, coordinator, entry):
-        super().__init__(coordinator, entry, "Heures creuses internes VE actives", "enabIntHC", "enabIntHC", "mdi:clock-check-outline", False, True)
+        super().__init__(coordinator, entry, "Heures creuses internes VE actives", "enabIntHC", "enabIntHC", "mdi:clock-check-outline", False, True, on_value=2)

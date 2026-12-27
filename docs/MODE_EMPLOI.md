@@ -103,7 +103,20 @@ Numéro action GPIO5 HC/HP
 
 À l’heure configurée, l’intégration active l’action HC/HP via le GPIO5.
 
-## 7. Résumé rapide
+## 7. Réglages au redémarrage du RMS
+
+| Entité | Rôle |
+|---|---|
+| Mode au démarrage du RMS | Mode repris après un redémarrage : Auto, Semi-auto ou Manuel |
+| Courant manuel au démarrage | Courant repris après un redémarrage, 0 = courant minimum |
+| Bande morte | Zone sans correction du courant autour de l'équilibre, 0 = désactivée |
+| Facteur de correction I charge | Correction de la consigne de courant, 0 = désactivé |
+
+La **puissance de charge** affichée est une estimation (consigne de courant × tension réglée) : le RMS ne mesure pas la charge du véhicule.
+
+La limitation liée à **P abonnement réseau** ne commence qu'à 110 % de la valeur réglée.
+
+## 8. Résumé rapide
 
 Avant de tester, vérifiez :
 

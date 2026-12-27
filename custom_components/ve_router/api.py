@@ -1,14 +1,46 @@
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from aiohttp import ClientSession
+
+# Paramètres que /saveParams remet à une valeur par défaut codée en dur quand
+# ils sont absents du JSON (handleSaveParams, Server.ino) : toujours les renvoyer.
+# Le type compte : ArduinoJson ignore un flottant là où il attend un entier.
+SAVE_PARAMS_REQUIRED: dict[str, type] = {
+    "I_max": float,
+    "U_reseau": float,
+    "P_charge_min": float,
+    "P_charge_max": float,
+    "t_depassement": int,
+    "t_delay_boucle": int,
+    "ecran_type": int,
+    "maxWhInput": int,
+    "P_seuil_regul": float,
+    "fact_Icharge": float,
+    "DateHoraireDeFin": int,
+    "PAbonneReseau": float,
+    "I_min_c1": float,
+    "I_max1": float,
+    "I_charge_manual1": float,
+    "modeChargeDefaut": int,
+}
+
+# Paramètres que /saveParams conserve quand ils sont absents. On ne les envoie
+# que s'ils changent, car le RMS n'alloue que 512 octets pour lire ce JSON.
+SAVE_PARAMS_OPTIONAL: dict[str, type] = {
+    "I_min_c": float,
+    "I_charge_manualDef": float,
+    "bandeMorte": float,
+}
 
 
 class VERouterApi:
     def __init__(self, session: ClientSession, host: str) -> None:
         self._session = session
         self._host = host.rstrip("/")
+        self._params_lock = asyncio.Lock()
 
     @property
     def base_url(self) -> str:
@@ -38,6 +70,35 @@ class VERouterApi:
         ) as resp:
             resp.raise_for_status()
             await resp.text()
+
+    async def update_param(self, key: str, value: float) -> None:
+        """Modifie un seul paramètre sans altérer les autres.
+
+        Les valeurs sont relues sur le RMS juste avant l'écriture. S'il en manque
+        une, rien n'est écrit : aucune valeur n'est supposée.
+        """
+        types = {**SAVE_PARAMS_REQUIRED, **SAVE_PARAMS_OPTIONAL}
+        if key not in types:
+            raise ValueError(f"Paramètre inconnu du RMS : {key}")
+
+        async with self._params_lock:
+            current = await self.get_params()
+            missing = [name for name in SAVE_PARAMS_REQUIRED if name not in current]
+            if missing:
+                raise ValueError(
+                    "Écriture annulée, paramètres absents de /getParams : "
+                    + ", ".join(missing)
+                )
+
+            payload = {name: cast(current[name]) for name, cast in SAVE_PARAMS_REQUIRED.items()}
+            payload[key] = types[key](value)
+            await self.save_params(payload)
+
+            # /saveParams lit DateHoraireDeFin sur 32 bits : une date en
+            # millisecondes déborde et devient 0. On la rétablit par /setEnergie.
+            date_fin = payload["DateHoraireDeFin"]
+            if date_fin > 0:
+                await self.set_energie(payload["maxWhInput"], date_fin)
 
     async def get_energie(self) -> dict[str, Any]:
         async with self._session.get(f"{self.base_url}/getEnergie", timeout=10) as resp:

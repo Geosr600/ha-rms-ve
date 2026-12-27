@@ -33,8 +33,9 @@ La logique énergétique reste gérée par le RMS F1ATB.
   * Automatique
   * Manuel
   * Semi-automatique
-  * Heures creuses
   * Arrêt
+
+Les heures creuses ne sont pas un mode du RMS : elles passent par une action sur le GPIO 5.
 
 ### ⚡ Gestion de la charge
 

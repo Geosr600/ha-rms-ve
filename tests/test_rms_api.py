@@ -1,0 +1,194 @@
+"""Tests contre une borne simulée qui reproduit Server.ino (firmware VE 3.0.6)."""
+
+import pytest
+from aiohttp import web
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+DATE_FIN = 1798300000000
+GS, RS = chr(29), chr(30)
+
+
+class FakeRms:
+    def __init__(self):
+        self.params = {
+            "I_min_c": 6.0, "I_max": 30.0, "U_reseau": 240, "P_charge_min": 1300,
+            "P_charge_max": -300, "t_depassement": 300, "t_delay_boucle": 1000,
+            "ecran_type": 2, "maxWhInput": 5000, "DateHoraireDeFin": DATE_FIN,
+            "P_seuil_regul": 150, "fact_Icharge": 0.95, "PAbonneReseau": 8500.0,
+            "I_min_c1": 6.0, "I_max1": 16.0, "I_charge_manual1": 12.0,
+            "modeChargeDefaut": 2, "I_charge_manualDef": 8.0, "bandeMorte": 0.0,
+        }
+        self.mode = 3
+        self.manual = 6.0
+        self.second_set = False
+        self.enab_int_hc = 1
+        self.saves = []
+
+    async def data(self, _):
+        p = self.params
+        return web.json_response({
+            "I_charge": 0.0, "state": "A", "cp_pwm_charging": 100.0,
+            "PuissanceI_M": 153, "PuissanceS_M": 0, "EnergieCharge_Wh": 0,
+            "mode": self.mode, "maxWhInput": p["maxWhInput"],
+            "DateHoraireDeFin": p["DateHoraireDeFin"], "P_seuil_regul": p["P_seuil_regul"],
+            "enabIntHC": self.enab_int_hc,
+            "I_min_c": p["I_min_c1"] if self.second_set else p["I_min_c"],
+            "I_max": p["I_max1"] if self.second_set else p["I_max"],
+            "I_charge_manual": self.manual, "fact_Icharge": p["fact_Icharge"],
+            "TempsCharge_ms": 0, "enab": 0, "U_reseau": p["U_reseau"],
+            "nb_depassement_soft": 0, "nb_depassement_hard": 0,
+            "Version": "x", "DateVersion": "x", "CarteVersion": "x",
+        })
+
+    async def get_params(self, _):
+        return web.json_response(self.params)
+
+    async def save(self, request):
+        doc = await request.json()
+        self.saves.append(doc)
+        # ArduinoJson 6 : 16 octets par champ + copie de chaque clé.
+        if sum(16 + len(k) + 1 for k in doc) > 512:
+            return web.Response(status=400, text="Erreur JSON")
+        ints = {"t_depassement": 15, "t_delay_boucle": 1000, "ecran_type": 0,
+                "maxWhInput": 0, "DateHoraireDeFin": 0, "modeChargeDefaut": 0}
+        floats = {"I_max": 16.0, "U_reseau": 230.0, "P_charge_min": 1300.0,
+                  "P_charge_max": -500.0, "P_seuil_regul": 0.0, "fact_Icharge": 0.0,
+                  "PAbonneReseau": 0.0, "I_min_c1": 0.0, "I_max1": 0.0, "I_charge_manual1": 0.0}
+        for key, default in ints.items():
+            v = doc.get(key)
+            ok = isinstance(v, int) and -(2**31) <= v < 2**31
+            self.params[key] = v if ok else default
+        for key, default in floats.items():
+            self.params[key] = doc.get(key, default)
+        for key in ("I_min_c", "I_charge_manualDef", "bandeMorte"):
+            self.params[key] = doc.get(key, self.params[key])
+        return web.Response(text="ok")
+
+    async def set_mode(self, request):
+        mode = int(request.query["mode"])
+        self.mode = mode if 0 <= mode <= 3 else 0
+        return web.Response(text="ok")
+
+    async def set_current(self, request):
+        self.manual = float(request.query["amp"])
+        return web.Response(text="ok")
+
+    async def set_energie(self, request):
+        self.params["maxWhInput"] = int(request.query["maxWh"])
+        self.params["DateHoraireDeFin"] = int(request.query["dateFin"])
+        return web.json_response({})
+
+    async def actions(self, _):
+        return web.Response(text=GS.join(["", "UxIx2", "", "0", ""]))
+
+
+@pytest.fixture
+async def rms(hass, aiohttp_server, socket_enabled):
+    fake = FakeRms()
+    app = web.Application()
+    app.router.add_get("/data", fake.data)
+    app.router.add_get("/getParams", fake.get_params)
+    app.router.add_post("/saveParams", fake.save)
+    app.router.add_get("/setMode", fake.set_mode)
+    app.router.add_get("/setCurrent", fake.set_current)
+    app.router.add_get("/setEnergie", fake.set_energie)
+    app.router.add_get("/ajax_etatActions", fake.actions)
+    server = await aiohttp_server(app)
+    fake.entry = MockConfigEntry(
+        domain="ve_router", title="Borne",
+        data={"name": "Borne", "host": f"{server.host}:{server.port}", "scan_interval": 60,
+              "gpio14_action_number": 0, "gpio5_action_number": 0},
+    )
+    fake.entry.add_to_hass(hass)
+    return fake
+
+
+async def setup(hass, rms):
+    hass.config.components.update({"http", "lovelace", "frontend"})
+    hass.http = None
+    assert await hass.config_entries.async_setup(rms.entry.entry_id)
+    await hass.async_block_till_done()
+
+
+def eid(hass, rms, domain, suffix):
+    entity_id = er.async_get(hass).async_get_entity_id(
+        domain, "ve_router", f"{rms.entry.entry_id}_{suffix}"
+    )
+    assert entity_id, f"{domain} {suffix} absent"
+    return entity_id
+
+
+async def set_number(hass, rms, suffix, value):
+    entity_id = eid(hass, rms, "number", suffix)
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": entity_id, "value": value}, blocking=True
+    )
+
+
+@pytest.mark.parametrize("key,value", [
+    ("PAbonneReseau", 7700),
+    ("bandeMorte", 60),
+    ("I_charge_manualDef", 10),
+    ("I_min_c", 7),
+    ("t_depassement", 20),
+])
+async def test_changer_un_parametre_preserve_les_autres(hass, rms, key, value):
+    await setup(hass, rms)
+    before = dict(rms.params)
+    await set_number(hass, rms, key, value)
+    assert rms.params == {**before, key: value}
+
+
+async def test_mode_au_demarrage(hass, rms):
+    await setup(hass, rms)
+    entity = eid(hass, rms, "select", "modeChargeDefaut")
+    assert hass.states.get(entity).state == "Manuel"
+    before = dict(rms.params)
+    await hass.services.async_call(
+        "select", "select_option", {"entity_id": entity, "option": "Semi-auto"}, blocking=True
+    )
+    assert rms.params == {**before, "modeChargeDefaut": 1}
+
+
+async def test_rien_n_est_ecrit_si_un_parametre_manque(hass, rms):
+    await setup(hass, rms)
+    del rms.params["modeChargeDefaut"]
+    with pytest.raises(HomeAssistantError):
+        await set_number(hass, rms, "PAbonneReseau", 7700)
+    assert rms.saves == []
+
+
+async def test_limites_actives_du_second_jeu(hass, rms):
+    rms.second_set = True
+    await setup(hass, rms)
+    assert hass.states.get(eid(hass, rms, "sensor", "I_max")).state == "16.0"
+    assert hass.states.get(eid(hass, rms, "number", "manual_current")).attributes["max"] == 16
+    assert hass.states.get(eid(hass, rms, "number", "I_max")).state == "30.0"
+
+
+@pytest.mark.parametrize("option,mode", [("Auto", 0), ("Semi-auto", 1), ("Manuel", 2), ("Arrêt", 3)])
+async def test_changement_de_mode(hass, rms, option, mode):
+    await setup(hass, rms)
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": eid(hass, rms, "select", "mode_select"), "option": option}, blocking=True,
+    )
+    assert rms.mode == mode
+
+
+async def test_action_non_configuree_indisponible(hass, rms):
+    await setup(hass, rms)
+    assert hass.states.get(eid(hass, rms, "switch", "gpio5_hchp")).state == "unavailable"
+
+
+@pytest.mark.parametrize("value,expected", [(0, False), (1, False), (2, True)])
+def test_heures_creuses_internes(value, expected):
+    from types import SimpleNamespace
+
+    from custom_components.ve_router.binary_sensor import VERouterInternalHCBinarySensor
+
+    coordinator = SimpleNamespace(data={"enabIntHC": value})
+    entry = SimpleNamespace(entry_id="x", title="x")
+    assert VERouterInternalHCBinarySensor(coordinator, entry).is_on is expected

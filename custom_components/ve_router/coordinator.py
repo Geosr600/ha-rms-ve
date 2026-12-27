@@ -36,16 +36,13 @@ class VERouterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             data = await self.api.get_data()
             params = await self.api.get_params()
 
-            merged = dict(data)
-            merged.update(params)
-
-            try:
-                energie = await self.api.get_energie()
-                merged["energie_maxWh"] = energie.get("maxWh", 0)
-                merged["energie_dateFin"] = energie.get("dateFin", 0)
-                merged["energie_actif"] = energie.get("actif", False)
-            except Exception as err:
-                _LOGGER.debug("Unable to fetch /getEnergie: %s", err)
+            # /data donne les valeurs actives, /getParams le premier jeu enregistré.
+            # I_min_c et I_max diffèrent quand le GPIO14 active le second jeu :
+            # les valeurs actives priment, le jeu enregistré reste dans "params".
+            merged = {**params, **data}
+            merged["params"] = params
+            merged["energie_maxWh"] = data.get("maxWhInput")
+            merged["energie_dateFin"] = data.get("DateHoraireDeFin")
 
             try:
                 actions = await self.api.get_actions()

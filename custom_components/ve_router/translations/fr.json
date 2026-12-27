@@ -30,10 +30,8 @@
       "invalid_interval": "Intervalle invalide (1 à 60 secondes)"
     },
     "abort": {
-      "already_configured": "Ce routeur VE est déjà configuré"
+      "already_configured": "Ce routeur VE est déjà configuré",
+      "reconfigured": "Configuration mise à jour"
     }
-  },
-  "abort": {
-    "reconfigured": "Configuration mise à jour"
   }
 }

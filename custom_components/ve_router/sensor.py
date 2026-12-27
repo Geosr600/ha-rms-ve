@@ -62,15 +62,15 @@ def _num(data, key, default=None):
 
 
 def _energy_wh(data):
-    value = _num(data, "EnergieCharge_Wh", None)
-    if value is None:
-        value = _num(data, "EnergieChargee_Wh", None)
-    return value
+    return _num(data, "EnergieCharge_Wh", None)
 
 
 def _power_kw(data):
-    u = _num(data, "U_reseau", 0) or 0
-    i = _num(data, "I_charge", 0) or 0
+    """Estimation : consigne de courant x tension réglée. Le RMS ne mesure pas la charge."""
+    u = _num(data, "U_reseau", None)
+    i = _num(data, "I_charge", None)
+    if u is None or i is None:
+        return None
     return round((float(u) * float(i)) / 1000, 3)
 
 
@@ -94,12 +94,12 @@ SENSORS = [
     ("Version", "Version", lambda d: d.get("Version"), None, "mdi:information-outline", True, True),
     ("DateVersion", "DateVersion", lambda d: d.get("DateVersion"), None, "mdi:calendar", True, True),
     ("CarteVersion", "CarteVersion", lambda d: d.get("CarteVersion"), None, "mdi:chip", True, True),
-    ("PuissanceS_M", "Puissance S VE", lambda d: _num(d, "PuissanceS_M", None), "W", "mdi:flash-outline", False, True),
+    ("PuissanceS_M", "Puissance réseau soutirée", lambda d: _num(d, "PuissanceS_M", None), "W", "mdi:flash-outline", False, True),
     ("maxWhInput", "maxWhInput", lambda d: _num(d, "maxWhInput", None), "Wh", "mdi:battery-plus-outline", False, True),
     ("DateHoraireDeFin", "DateHoraireDeFin", lambda d: _num(d, "DateHoraireDeFin", None), None, "mdi:calendar-clock", False, True),
     ("P_seuil_regul", "P_seuil_regul", lambda d: _num(d, "P_seuil_regul", None), None, "mdi:tune", False, True),
     ("fact_Icharge", "fact_Icharge", lambda d: _num(d, "fact_Icharge", None), None, "mdi:math-compass", False, True),
-    ("PuissanceI_M", "Production-Consommation VE", lambda d: _num(d, "PuissanceI_M", None), "W", "mdi:home-lightning-bolt-outline", False, True),
+    ("PuissanceI_M", "Puissance réseau injectée", lambda d: _num(d, "PuissanceI_M", None), "W", "mdi:home-lightning-bolt-outline", False, True),
 ]
 
 # (device_class, state_class) par capteur : active les statistiques long terme
