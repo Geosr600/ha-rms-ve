@@ -44,9 +44,7 @@ Exemple :
 
 **Action au débranchement** choisit le mode appliqué quand la voiture est débranchée : Auto, Semi-auto, Manuel, Arrêt ou ne rien faire. Avec **Auto**, la borne est prête pour le branchement suivant, même après une charge en Manuel.
 
-Ce réglage s'applique aussi quand **Utiliser HC** est actif. Le débranchement désactive alors **Utiliser HC**.
-
-Au branchement, la borne garde son mode, sauf pendant la plage heures creuses si **Utiliser HC** est actif : la charge démarre alors en Manuel.
+Au branchement, la borne garde son mode.
 
 ## 4. SOC véhicule externe
 
@@ -78,7 +76,7 @@ Réglages disponibles :
 - **Mode Manuel - source intensité**
 - **HC/HP - source intensité**
 
-Si **Intensité secondaire** est sélectionnée, l’intégration active automatiquement le GPIO14 lorsque le mode concerné est utilisé.
+Si **Intensité secondaire** est sélectionnée, l’intégration active automatiquement le GPIO14 en mode Manuel (pour **HC/HP**, en mode Manuel avec l'action HC/HP active). En mode Auto, c'est la programmation du GPIO14 dans le RMS qui s'applique.
 
 ![Configuration SOC et intensité secondaire](assets/image4.png)
 
@@ -93,10 +91,17 @@ Pour utiliser la fonction heures creuses :
 Numéro action GPIO5 HC/HP
 ```
 
-3. Activez l’interrupteur **Utiliser HC** dans Home Assistant.
-4. Réglez l’heure creuse souhaitée.
+3. Programmez les heures creuses dans la page **Actions** du RMS : action HC/HP sur ON pendant la plage, sur OFF le reste du temps.
+4. Pour charger avec l'intensité secondaire (**I charge manual 2**), programmez aussi l'action GPIO14 sur ON pendant la même plage.
 
-À l’heure configurée, l’intégration active l’action HC/HP via le GPIO5.
+Pendant la plage, voiture branchée et borne en mode **Auto**, le RMS charge au moins à **I charge manual** (ou **I charge manual 2** si le GPIO14 est ON). En mode **Arrêt**, il ne charge pas.
+
+L'interrupteur **GPIO 5 - HC/HP** permet de forcer l'action :
+
+- **ON** : heures creuses forcées pendant 24 h ;
+- **OFF** : retire le forçage. Si la plage programmée est en cours, l'action est forcée à OFF pendant 8 h.
+
+Si **Utiliser SOC véhicule cible** est actif, l'action HC/HP est aussi forcée à OFF pendant 8 h quand la cible est atteinte.
 
 ## 7. Réglages au redémarrage du RMS
 

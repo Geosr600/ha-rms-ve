@@ -438,7 +438,6 @@ class RMSVECard extends BaseElement {
     _pendingManualCurrent: { state: true },
     _pendingTargetSoc: { state: true },
     _manualCommitTimer: { state: false },
-    _showHcSettings: { state: true },
   };
 
   static getStubConfig(hass) {
@@ -692,69 +691,6 @@ class RMSVECard extends BaseElement {
       border-color: rgba(255, 193, 7, 0.36);
       color: #ffd54f;
       box-shadow: 0 0 16px rgba(255, 193, 7, 0.20);
-    }
-    .mode-label-with-gear {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 2px;
-      max-width: 100%;
-      min-width: 0;
-      overflow: hidden;
-    }
-    .mode-label-with-gear span {
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .hc-gear {
-      --mdc-icon-size: 14px;
-      color: var(--secondary-text-color);
-      border-radius: 50%;
-      padding: 1px;
-      flex: 0 0 auto;
-    }
-    .hc-gear:hover {
-      color: var(--primary-color);
-      background: rgba(var(--rgb-primary-color), 0.12);
-    }
-    .hc-settings-panel {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-top: 8px;
-    }
-    .hc-setting-tile {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 9px 10px;
-      border-radius: 14px;
-      border: 1px solid var(--divider-color);
-      background: rgba(var(--rgb-primary-text-color), 0.035);
-      min-width: 0;
-    }
-    .hc-setting-tile ha-icon {
-      color: #ffd54f;
-      --mdc-icon-size: 22px;
-      flex: 0 0 auto;
-    }
-    .hc-setting-tile div {
-      min-width: 0;
-      display: grid;
-      gap: 2px;
-    }
-    .hc-setting-tile span {
-      color: var(--secondary-text-color);
-      font-size: 0.76rem;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .hc-setting-tile strong {
-      font-size: 0.95rem;
-      white-space: nowrap;
     }
     .panel {
       border-radius: 20px;
@@ -1174,13 +1110,6 @@ class RMSVECard extends BaseElement {
         --mdc-icon-size: 20px;
         margin-bottom: 3px;
       }
-      .mode-label-with-gear {
-        gap: 1px;
-      }
-      .hc-gear {
-        --mdc-icon-size: 11px;
-        padding: 0;
-      }
     }
 
     @media (max-width: 360px) {
@@ -1195,9 +1124,6 @@ class RMSVECard extends BaseElement {
         width: 26px;
         height: 26px;
         --mdc-icon-size: 18px;
-      }
-      .hc-gear {
-        display: none;
       }
     }
 
@@ -1499,9 +1425,7 @@ class RMSVECard extends BaseElement {
         vehicle_soc_entity: findByUniqueSuffix('_vehicle_soc_entity') || findByName('Entité SOC véhicule') || findByContains('entité', 'soc') || findByContains('entite', 'soc'),
         target_soc: findByUniqueSuffix('_target_soc') || findByName('SOC véhicule cible') || findByContains('soc', 'cible'),
         soc_limit_enabled: findByUniqueSuffix('_soc_limit_enabled') || findByName('Utiliser SOC véhicule cible') || findByContains('utiliser', 'soc'),
-        hc_enabled: findByUniqueSuffix('_hc_enabled') || findByName('Utiliser HC') || findByContains('utiliser', 'hc'),
-        hc_start_time: findByUniqueSuffix('_hc_start_time') || findByName('Heure creuse début') || findByName('Heure creuse') || findByContains('heure', 'creuse', 'début') || findByContains('heure', 'creuse'),
-        hc_end_time: findByUniqueSuffix('_hc_end_time') || findByName('Heure creuse fin') || findByContains('heure', 'creuse', 'fin'),
+        hc_switch: findByUniqueSuffix('_gpio5_hchp') || findByName('GPIO 5 - HC/HP'),
       };
 
       if (!this._resolved.mode || !this._resolved.current) {
@@ -1711,21 +1635,16 @@ class RMSVECard extends BaseElement {
   }
 
   async _setHcEnabled(enabled) {
-    const entity = this._resolved?.hc_enabled;
+    const entity = this._resolved?.hc_switch;
     if (!entity) return;
     await this.hass.callService('switch', enabled ? 'turn_on' : 'turn_off', { entity_id: entity });
   }
 
   async _toggleHcEnabled() {
-    const entity = this._resolved?.hc_enabled;
+    const entity = this._resolved?.hc_switch;
     if (!entity) return;
     const enabled = this._stateObj(entity)?.state === 'on';
     await this._setHcEnabled(!enabled);
-  }
-
-  _toggleHcSettings(ev) {
-    ev?.stopPropagation?.();
-    this._showHcSettings = !this._showHcSettings;
   }
 
   _showMoreInfo(entityId) {
@@ -1827,9 +1746,7 @@ class RMSVECard extends BaseElement {
     const targetSocMax = Number(targetSocState?.attributes?.max ?? 100);
     const socLimitState = this._stateObj(this._resolved?.soc_limit_enabled);
     const socLimitEnabled = socLimitState?.state === 'on';
-    const hcEnabled = this._stateObj(this._resolved?.hc_enabled)?.state === 'on';
-    const hcTime = this._state(this._resolved?.hc_start_time, '—');
-    const hcEndTime = this._state(this._resolved?.hc_end_time, '—');
+    const hcEnabled = this._stateObj(this._resolved?.hc_switch)?.state === 'on';
     const vehicleSoc = this._vehicleSocValue();
     const manualMin = Number(manualState?.attributes?.min ?? 1);
     const manualMax = Number(manualState?.attributes?.max ?? 32);
@@ -1851,18 +1768,6 @@ class RMSVECard extends BaseElement {
               ${this._modeButton('Manuel', 'mdi:hand-back-right', mode)}
               ${this._hcButton(hcEnabled)}
             </div>
-            ${this._showHcSettings ? html`
-              <div class="hc-settings-panel">
-                <div class="hc-setting-tile clickable" @click=${() => this._showMoreInfo(this._resolved?.hc_start_time)} title="Modifier l'heure creuse">
-                  <ha-icon icon="mdi:clock-start"></ha-icon>
-                  <div><span>Heure creuse</span><strong>${hcTime}</strong></div>
-                </div>
-                <div class="hc-setting-tile clickable" @click=${() => this._showMoreInfo(this._resolved?.hc_end_time)} title="Modifier l'heure de fin HC">
-                  <ha-icon icon="mdi:clock-end"></ha-icon>
-                  <div><span>Fin HC</span><strong>${hcEndTime}</strong></div>
-                </div>
-              </div>
-            ` : ''}
           </div>
 
           <div class="status ${status.kind}">
@@ -1969,7 +1874,7 @@ class RMSVECard extends BaseElement {
           ` : ''}
 
           <div class="footer">
-            <span>Carte RMS VE V0.9.1</span>
+            <span>Carte RMS VE V0.13.0</span>
           </div>
         </div>
       </ha-card>
@@ -1977,7 +1882,7 @@ class RMSVECard extends BaseElement {
   }
 
   _hcButton(enabled) {
-    const disabled = !this._resolved?.hc_enabled;
+    const disabled = !this._resolved?.hc_switch;
     return html`
       <button
         class="mode-btn mode-hchp ${enabled ? 'active' : ''}"
@@ -1986,15 +1891,7 @@ class RMSVECard extends BaseElement {
         title="Activer ou désactiver HC/HP"
       >
         <ha-icon class="mode-icon" icon="mdi:clock-outline"></ha-icon>
-        <div class="mode-label-with-gear">
-          <span>HC/HP</span>
-          <ha-icon
-            class="hc-gear"
-            icon="mdi:cog-outline"
-            title="Réglages HC/HP"
-            @click=${(ev) => this._toggleHcSettings(ev)}
-          ></ha-icon>
-        </div>
+        <div>HC/HP</div>
       </button>
     `;
   }

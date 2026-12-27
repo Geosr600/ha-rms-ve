@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -29,6 +30,25 @@ def action_is_on(actions: dict[int, dict[str, Any]], num_action: int) -> bool:
     return bool(real_state) if real_state is not None else False
 
 
+# Durée du forçage OFF : couvre la fin d'une nuit d'heures creuses (22h-6h).
+STOP_MINUTES = 480
+
+
+async def async_stop_action(coordinator, api, num_action: int) -> None:
+    """Arrête une action, même si elle est programmée ON dans le RMS.
+
+    Retire d'abord le forçage ON. Si l'action reste ON, c'est la programmation
+    du RMS qui la commande : on la force alors à OFF, comme sur la page du RMS.
+    """
+    action = (coordinator.data or {}).get("actions", {}).get(int(num_action), {})
+    if int(action.get("force", 0) or 0) > 0:
+        await api.force_action(num_action, 0)
+        await asyncio.sleep(2)  # le RMS réévalue ses actions toutes les 200 ms
+        await coordinator.async_refresh()
+    if action_is_on((coordinator.data or {}).get("actions", {}), num_action):
+        await api.force_action(num_action, -STOP_MINUTES)
+
+
 def _option_is_intensity1(entry: ConfigEntry, key: str) -> bool:
     return entry.options.get(key) == INTENSITY_SOURCE_1
 
@@ -42,6 +62,8 @@ async def async_sync_gpio14_for_intensity_source(
     hchp_target_on: bool | None = None,
 ) -> None:
     """Force GPIO14 ON only when current logic requires Intensité 1.
+
+    Ne retire que le forçage : la programmation du GPIO14 dans le RMS reste active.
 
     L'intensité secondaire ne s'applique qu'en mode Manuel : dans tous les
     autres modes (Auto, Semi-auto, Arrêt), on rebascule sur l'intensité
@@ -75,8 +97,8 @@ async def async_sync_gpio14_for_intensity_source(
     )
 
     desired_on = manual_needs_gpio14 or hchp_needs_gpio14
-    current_on = action_is_on(actions, num_gpio14)
-    if current_on == desired_on:
-        return
-
-    await api.force_action(num_gpio14, 1440 if desired_on else 0)
+    if desired_on:
+        if not action_is_on(actions, num_gpio14):
+            await api.force_action(num_gpio14, 1440)
+    elif int(actions.get(num_gpio14, {}).get("force", 0) or 0) > 0:
+        await api.force_action(num_gpio14, 0)
