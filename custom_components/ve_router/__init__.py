@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-from pathlib import Path
 import logging
 import voluptuous as vol
 
-from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import ATTR_DEVICE_ID, EVENT_HOMEASSISTANT_STARTED
+from homeassistant.const import ATTR_DEVICE_ID
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.helpers import (
     config_validation as cv,
@@ -90,21 +88,6 @@ def _entry_id_from_call(hass: HomeAssistant, call: ServiceCall) -> str:
         return entries[0]
 
     raise vol.Invalid("Précise entry_id ou target.device_id")
-
-
-async def async_setup(hass: HomeAssistant, config) -> bool:
-    frontend_path = Path(__file__).parent / "frontend"
-    if hass.http is not None:
-        await hass.http.async_register_static_paths(
-            [StaticPathConfig("/ve_router/frontend", str(frontend_path), False)]
-        )
-
-    @callback
-    def _register_resource(_event) -> None:
-        hass.async_create_task(_async_register_card_resource(hass))
-
-    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _register_resource)
-    return True
 
 
 def _coerce_mode(value) -> int | None:
@@ -281,64 +264,16 @@ async def _apply_target_soc_limit(
     await coordinator.async_request_refresh()
 
 
-async def _async_register_card_resource(hass: HomeAssistant) -> None:
-    """Safely add/update only the RMS VE Lovelace card resource.
+async def _async_remove_card_resource(hass: HomeAssistant) -> None:
+    """Retire la ressource de l'ancienne carte RMS VE (supprimée en 0.13.0)."""
+    resources = getattr(hass.data.get("lovelace"), "resources", None)
+    if resources is None or not hasattr(resources, "async_delete_item"):
+        return  # Ressources en YAML : gérées par l'utilisateur.
+    await resources.async_get_info()  # charge la collection si besoin
+    for item in list(resources.async_items()):
+        if str(item.get("url", "")).startswith("/ve_router/frontend/"):
+            await resources.async_delete_item(item["id"])
 
-    Uses exclusively the resource collection loaded by Home Assistant
-    (never writes .storage directly) and never touches unrelated resources.
-    """
-    resource_url = "/ve_router/frontend/rms-ve-card.js?v=0.13.0"
-    resource_base = "/ve_router/frontend/rms-ve-card.js"
-
-    try:
-        lovelace_data = hass.data.get("lovelace")
-        resource_collection = getattr(lovelace_data, "resources", None)
-        if resource_collection is None and isinstance(lovelace_data, dict):
-            resource_collection = lovelace_data.get("resources")
-
-        if resource_collection is None or not hasattr(resource_collection, "async_items"):
-            _LOGGER.info(
-                "Collection de ressources Lovelace indisponible (mode YAML ?). "
-                "Ajoutez manuellement la ressource %s (type: module) si nécessaire.",
-                resource_url,
-            )
-        else:
-            items = list(resource_collection.async_items())
-            rms_items = [
-                item
-                for item in items
-                if resource_base in str(item.get("url", ""))
-                or "rms-ve-card.js" in str(item.get("url", ""))
-            ]
-
-            # Le schéma officiel n'accepte que `res_type` et `url`.
-            payload = {"res_type": "module", "url": resource_url}
-
-            if not rms_items:
-                await resource_collection.async_create_item(payload)
-                _LOGGER.info("Ressource Lovelace RMS VE ajoutée: %s", resource_url)
-            else:
-                first = rms_items[0]
-                first_id = first.get("id")
-                current_type = first.get("type") or first.get("res_type")
-                if first_id and (first.get("url") != resource_url or current_type != "module"):
-                    await resource_collection.async_update_item(first_id, payload)
-                    _LOGGER.info("Ressource Lovelace RMS VE mise à jour: %s", resource_url)
-
-                # Remove only duplicate RMS VE resources, never unrelated resources.
-                if hasattr(resource_collection, "async_delete_item"):
-                    for duplicate in rms_items[1:]:
-                        duplicate_id = duplicate.get("id")
-                        if duplicate_id:
-                            await resource_collection.async_delete_item(duplicate_id)
-    except Exception as err:
-        _LOGGER.warning(
-            "Impossible d'enregistrer automatiquement la carte RMS VE (%s). "
-            "Ajoutez manuellement la ressource %s (type: module) dans "
-            "Paramètres > Tableaux de bord > Ressources.",
-            err,
-            resource_url,
-        )
 
 # Entités et options retirées : « Action au branchement » (0.12.0),
 # « Utiliser HC » et ses deux heures (0.13.0, programmées dans les Actions du RMS).
@@ -365,6 +300,7 @@ def _remove_old_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _remove_old_entities(hass, entry)
+    await _async_remove_card_resource(hass)
     session = async_get_clientsession(hass)
     api = VERouterApi(session, entry.data[CONF_HOST])
     scan_interval = entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
@@ -379,8 +315,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "last_mode": None,
         "logic_running": False,
     }
-    # Try again here: async_setup can run before Lovelace resources are initialized.
-    hass.async_create_task(_async_register_card_resource(hass))
 
     async def _async_run_logic() -> None:
         """Run all per-tick logic sequentially to avoid racing API calls."""

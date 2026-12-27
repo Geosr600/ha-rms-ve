@@ -125,8 +125,6 @@ async def rms(hass, aiohttp_server, socket_enabled):
 
 
 async def setup(hass, rms):
-    hass.config.components.update({"http", "lovelace", "frontend"})
-    hass.http = None
     assert await hass.config_entries.async_setup(rms.entry.entry_id)
     await hass.async_block_till_done()
 
@@ -339,3 +337,19 @@ async def test_sortie_de_manuel_ne_change_pas_le_courant_de_nuit(hass, rms):
     rms.plan, rms.manual = {2: False, 3: False}, 16.0
     await refresh(hass, rms)
     assert rms.manual == 6.0
+
+
+async def test_la_ressource_de_l_ancienne_carte_est_retiree(hass, rms):
+    from types import SimpleNamespace
+
+    from homeassistant.components.lovelace.dashboard import LovelaceStorage
+    from homeassistant.components.lovelace.resources import ResourceStorageCollection
+
+    resources = ResourceStorageCollection(hass, LovelaceStorage(hass, None))
+    await resources.async_get_info()
+    for url in ("/ve_router/frontend/rms-ve-card.js?v=0.13.0", "/hacsfiles/autre.js"):
+        await resources.async_create_item({"res_type": "module", "url": url})
+    hass.config.components.add("lovelace")
+    hass.data["lovelace"] = SimpleNamespace(resources=resources)
+    await setup(hass, rms)
+    assert [item["url"] for item in resources.async_items()] == ["/hacsfiles/autre.js"]
