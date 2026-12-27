@@ -10,12 +10,10 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .gpio_logic import async_sync_gpio14_for_intensity_source
 
 from .const import (
-    CONF_ON_PLUG_ACTION,
     CONF_ON_UNPLUG_ACTION,
     CONF_HCHP_INTENSITY_SOURCE,
     CONF_MANUAL_INTENSITY_SOURCE,
     DEFAULT_INTENSITY_SOURCE,
-    DEFAULT_ON_PLUG_ACTION,
     DEFAULT_ON_UNPLUG_ACTION,
     DOMAIN,
     INTENSITY_SOURCE_BY_LABEL,
@@ -40,7 +38,6 @@ async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> Non
         [
             VERouterModeSelect(data["coordinator"], data["api"], entry),
             VERouterDefaultModeSelect(data["coordinator"], data["api"], entry),
-            VERouterOnPlugActionSelect(entry),
             VERouterOnUnplugActionSelect(entry),
             VERouterManualIntensitySourceSelect(entry),
             VERouterHchpIntensitySourceSelect(entry),
@@ -127,7 +124,7 @@ class VERouterDefaultModeSelect(CoordinatorEntity, SelectEntity):
 class _BaseActionSelect(SelectEntity, RestoreEntity):
     _attr_entity_category = EntityCategory.CONFIG
     _option_key = ""
-    _default_option = DEFAULT_ON_PLUG_ACTION
+    _default_option = DEFAULT_ON_UNPLUG_ACTION
 
     def __init__(self, entry: ConfigEntry) -> None:
         self._entry = entry
@@ -181,17 +178,6 @@ class _BaseActionSelect(SelectEntity, RestoreEntity):
             manufacturer=MANUFACTURER,
             model=MODEL,
         )
-
-
-class VERouterOnPlugActionSelect(_BaseActionSelect):
-    _attr_name = "Action au branchement"
-    _attr_icon = "mdi:ev-station"
-    _option_key = CONF_ON_PLUG_ACTION
-    _default_option = DEFAULT_ON_PLUG_ACTION
-
-    def __init__(self, entry: ConfigEntry) -> None:
-        super().__init__(entry)
-        self._attr_unique_id = f"{entry.entry_id}_on_plug_action_select"
 
 
 class VERouterOnUnplugActionSelect(_BaseActionSelect):

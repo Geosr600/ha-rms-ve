@@ -40,18 +40,13 @@ Exemple :
 
 ![Configuration de l’intégration](assets/image1.png)
 
-## 3. Actions au branchement et au débranchement
+## 3. Action au débranchement
 
-L’intégration permet de choisir automatiquement une action quand le véhicule est branché ou débranché.
+**Action au débranchement** choisit le mode appliqué quand la voiture est débranchée : Auto, Semi-auto, Manuel, Arrêt ou ne rien faire. Avec **Auto**, la borne est prête pour le branchement suivant, même après une charge en Manuel.
 
-Exemples :
+Ce réglage s'applique aussi quand **Utiliser HC** est actif. Le débranchement désactive alors **Utiliser HC**.
 
-| Situation | Action possible |
-|---|---|
-| Véhicule branché | Passer en Auto, Semi-auto, Manuel ou ne rien faire |
-| Véhicule débranché | Passer en Arrêt, Auto ou ne rien faire |
-
-![Actions branchement débranchement](assets/image3.png)
+Au branchement, la borne garde son mode, sauf pendant la plage heures creuses si **Utiliser HC** est actif : la charge démarre alors en Manuel.
 
 ## 4. SOC véhicule externe
 

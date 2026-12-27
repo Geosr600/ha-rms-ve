@@ -24,12 +24,13 @@ class FakeRms:
         self.manual = 6.0
         self.second_set = False
         self.enab_int_hc = 1
+        self.state = "A"
         self.saves = []
 
     async def data(self, _):
         p = self.params
         return web.json_response({
-            "I_charge": 0.0, "state": "A", "cp_pwm_charging": 100.0,
+            "I_charge": 0.0, "state": self.state, "cp_pwm_charging": 100.0,
             "PuissanceI_M": 153, "PuissanceS_M": 0, "EnergieCharge_Wh": 0,
             "mode": self.mode, "maxWhInput": p["maxWhInput"],
             "DateHoraireDeFin": p["DateHoraireDeFin"], "P_seuil_regul": p["P_seuil_regul"],
@@ -192,3 +193,49 @@ def test_heures_creuses_internes(value, expected):
     coordinator = SimpleNamespace(data={"enabIntHC": value})
     entry = SimpleNamespace(entry_id="x", title="x")
     assert VERouterInternalHCBinarySensor(coordinator, entry).is_on is expected
+
+
+async def change_liaison(hass, rms, state):
+    rms.state = state
+    await hass.data["ve_router"][rms.entry.entry_id]["coordinator"].async_refresh()
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("hc", [False, True])
+@pytest.mark.parametrize("action,expected", [("auto", 0), ("arret", 3), ("none", 2)])
+async def test_action_au_debranchement(hass, rms, hc, action, expected):
+    # Plage HC vide (début = fin) : seul le débranchement agit.
+    hass.config_entries.async_update_entry(rms.entry, options={
+        "on_unplug_action": action, "hc_enabled": hc,
+        "hc_start_time": "00:00", "hc_end_time": "00:00",
+    })
+    rms.state, rms.mode = "C", 2
+    await setup(hass, rms)
+    await change_liaison(hass, rms, "A")
+    assert rms.mode == expected
+    assert rms.entry.options["hc_enabled"] is False
+
+
+async def test_le_branchement_ne_change_pas_le_mode(hass, rms):
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create(
+        "select", "ve_router", f"{rms.entry.entry_id}_on_plug_action_select",
+        config_entry=rms.entry,
+    )
+    hass.config_entries.async_update_entry(rms.entry, options={"on_plug_action": "auto"})
+    await setup(hass, rms)
+    assert registry.async_get(old.entity_id) is None
+    assert "on_plug_action" not in rms.entry.options
+    await change_liaison(hass, rms, "B")
+    assert rms.mode == 3
+
+
+async def test_un_defaut_n_est_pas_un_debranchement(hass, rms):
+    hass.config_entries.async_update_entry(rms.entry, options={"on_unplug_action": "auto"})
+    rms.state, rms.mode = "C", 2
+    await setup(hass, rms)
+    rms.mode = 3  # le RMS force l'Arrêt en défaut
+    await change_liaison(hass, rms, "F")
+    assert rms.mode == 3
+    await change_liaison(hass, rms, "A")
+    assert rms.mode == 0

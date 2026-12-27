@@ -11,7 +11,11 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_DEVICE_ID, EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import VERouterApi
@@ -24,7 +28,6 @@ from .const import (
     CONF_HC_ENABLED,
     CONF_HC_START_TIME,
     CONF_HC_END_TIME,
-    CONF_ON_PLUG_ACTION,
     CONF_ON_UNPLUG_ACTION,
     CONF_SOC_LIMIT_ENABLED,
     CONF_TARGET_SOC,
@@ -33,11 +36,9 @@ from .const import (
     DEFAULT_GPIO5_ACTION_NUMBER,
     DEFAULT_HC_START_TIME,
     DEFAULT_HC_END_TIME,
-    DEFAULT_ON_PLUG_ACTION,
     DEFAULT_ON_UNPLUG_ACTION,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
-    MODE_ARRET,
     MODE_AUTO,
     MODE_LABELS,
     MODE_MANUEL,
@@ -270,6 +271,10 @@ async def _apply_vehicle_actions(
     coordinator: VERouterCoordinator,
     api: VERouterApi,
 ) -> None:
+    state = str((coordinator.data or {}).get("state", "")).strip().upper()
+    if state not in {"A", "B", "C"}:
+        # En défaut (F), le RMS force l'Arrêt : ce n'est pas un débranchement.
+        return
     connected = _vehicle_connected(coordinator)
 
     entry_state = hass.data[DOMAIN][entry.entry_id]
@@ -294,17 +299,21 @@ async def _apply_vehicle_actions(
             action_key = "hc_charge"
             entry_state["hc_charge_launched"] = True
         else:
-            action_key = entry.options.get(CONF_ON_PLUG_ACTION, DEFAULT_ON_PLUG_ACTION)
-            mode = PLUG_ACTION_TO_MODE.get(action_key)
+            # Hors fenêtre HC, la borne garde son mode.
+            return
     elif previous_connected and (not connected):
         event_label = "débranchement"
+        action_key = entry.options.get(CONF_ON_UNPLUG_ACTION, DEFAULT_ON_UNPLUG_ACTION)
+        mode = PLUG_ACTION_TO_MODE.get(action_key)
         if hc_enabled:
-            # Débranchement avec HC/HP actif : passage en Arrêt et désactivation de HC.
+            # Débranchement avec HC/HP actif : action choisie et désactivation de HC.
             _LOGGER.info(
-                "Débranchement du véhicule sur %s: passage en Arrêt et désactivation de HC/HP",
+                "Débranchement du véhicule sur %s: action '%s' et désactivation de HC/HP",
                 entry.title,
+                action_key,
             )
-            await api.set_mode(MODE_ARRET)
+            if mode is not None:
+                await api.set_mode(mode)
             hass.config_entries.async_update_entry(
                 entry,
                 options={**entry.options, CONF_HC_ENABLED: False},
@@ -319,13 +328,11 @@ async def _apply_vehicle_actions(
                 coordinator,
                 api,
                 entry,
-                target_mode=MODE_ARRET,
+                target_mode=mode,
                 hchp_target_on=False,
             )
             await coordinator.async_request_refresh()
             return
-        action_key = entry.options.get(CONF_ON_UNPLUG_ACTION, DEFAULT_ON_UNPLUG_ACTION)
-        mode = PLUG_ACTION_TO_MODE.get(action_key)
 
     if mode is None:
         return
@@ -505,7 +512,21 @@ async def _async_register_card_resource(hass: HomeAssistant) -> None:
             resource_url,
         )
 
+def _remove_plug_action(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Supprime l'ancienne option « Action au branchement » (retirée en 0.12.0)."""
+    registry = er.async_get(hass)
+    entity_id = registry.async_get_entity_id(
+        "select", DOMAIN, f"{entry.entry_id}_on_plug_action_select"
+    )
+    if entity_id:
+        registry.async_remove(entity_id)
+    if "on_plug_action" in entry.options:
+        options = {k: v for k, v in entry.options.items() if k != "on_plug_action"}
+        hass.config_entries.async_update_entry(entry, options=options)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    _remove_plug_action(hass, entry)
     session = async_get_clientsession(hass)
     api = VERouterApi(session, entry.data[CONF_HOST])
     scan_interval = entry.data.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
