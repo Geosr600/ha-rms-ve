@@ -1,127 +1,133 @@
-# ⚡ RMS VE F1ATB – Home Assistant Integration
+<p align="center"><img src="custom_components/ve_router/brand/logo.png" alt="RMS VE" width="140"></p>
 
-Intégration Home Assistant pour piloter une borne de recharge VE RMS (H3rv3 / Pedro) via API REST locale.
+# RMS VE F1ATB pour Home Assistant
 
-> 🔌 Contrôle direct • 🏠 Local • ⚡ Compatible surplus photovoltaïque
+[![Release](https://img.shields.io/github/v/release/Geosr600/ha-rms-ve)](https://github.com/Geosr600/ha-rms-ve/releases)
+[![HACS](https://img.shields.io/badge/HACS-d%C3%A9p%C3%B4t%20personnalis%C3%A9-41BDF5)](https://hacs.xyz)
 
----
+Intégration Home Assistant pour piloter une borne de recharge **RMS VE** (versions H3rv3 et Pedro) par son API HTTP, en local et sans cloud.
 
-## 🚀 Pourquoi cette intégration ?
+La régulation sur le surplus solaire reste faite par le RMS. L'intégration affiche ses mesures, donne accès à ses réglages et y ajoute quelques automatismes : action au débranchement, limite de batterie du véhicule, choix de l'intensité.
 
-Cette intégration permet d’intégrer votre borne RMS VE directement dans Home Assistant pour :
+📘 **[Mode d'emploi complet](docs/MODE_EMPLOI.md)**
 
-* 🔄 Automatiser la recharge
-* ☀️ Exploiter le surplus photovoltaïque
-* 🎯 Ajuster finement le courant de charge
-* 🧠 Intégrer la borne dans vos scénarios énergétiques
+## Installation
 
-⚠️ **Important :**
-Cette intégration fournit les commandes.
-La logique énergétique reste gérée par le RMS F1ATB.
+### Avec HACS
 
----
-## Documentation
+**1. Télécharger l'intégration** (le bouton ouvre votre Home Assistant) :
 
-📘 [Mode d'emploi complet](docs/MODE_EMPLOI.md)
+[![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Geosr600&repository=ha-rms-ve&category=integration)
 
-## ⚙️ Fonctionnalités
+**2. Redémarrer Home Assistant.**
 
-### 🔌 Contrôle de la borne
+**3. Ajouter la borne :**
 
-* Modes disponibles :
+[![Ajouter l'intégration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ve_router)
 
-  * Automatique
-  * Manuel
-  * Semi-automatique
-  * Arrêt
+<details>
+<summary>Sans les boutons</summary>
 
-Les heures creuses ne sont pas un mode du RMS : elles passent par une action sur le GPIO 5.
+1. Dans HACS, ouvrir le menu ⋮, puis **Dépôts personnalisés**.
+2. Ajouter `https://github.com/Geosr600/ha-rms-ve` avec le type **Intégration**.
+3. Télécharger **RMS VE**, puis redémarrer Home Assistant.
+4. Aller dans **Paramètres → Appareils et services → Ajouter une intégration → RMS VE**.
 
-### ⚡ Gestion de la charge
+</details>
 
-* Réglage du courant de charge
-* Pilotage en temps réel via Home Assistant
+### Sans HACS
 
-### 📊 Supervision
+Copier le dossier `custom_components/ve_router` dans le dossier `custom_components` de Home Assistant, redémarrer, puis ajouter l'intégration **RMS VE**.
 
-* État de la liaison VE (A/B/C/F)
-* Mode actif
-* Données API (`/data`)
+## Configuration
 
----
+| Champ | Rôle |
+|---|---|
+| Nom de l'équipement | Nom affiché dans Home Assistant |
+| Adresse IP | Adresse locale de la borne, de préférence fixe |
+| Polling | Intervalle de lecture, de 1 à 60 secondes |
+| Numéro action GPIO14 | Numéro de l'action du RMS qui active l'intensité secondaire, 0 si elle n'est pas utilisée |
+| Numéro action GPIO5 HC/HP | Numéro de l'action heures creuses du RMS, 0 si elle n'est pas utilisée |
 
-## 🏠 Intégration Home Assistant
+Ces valeurs se changent ensuite avec **Reconfigurer**, dans la fiche de l'intégration. Le [mode d'emploi](docs/MODE_EMPLOI.md#1-préparer-les-actions-dans-le-routeur-ve) explique comment trouver les numéros d'action.
 
-L’intégration ajoute :
+## Ce que l'intégration ajoute
 
-### Entités
+### Commandes
 
-* Mode de fonctionnement
-* Courant de charge
-* État de la borne
+| Entité | Rôle |
+|---|---|
+| Mode de fonctionnement | Auto, Semi-auto, Manuel ou Arrêt |
+| I charge manual | Courant de charge manuel |
+| I charge manual 2 | Courant de charge manuel du second jeu d'intensité (GPIO14) |
+| GPIO 5 - HC/HP | Force ou arrête l'action heures creuses du RMS |
+| Utiliser l'intensité secondaire | Active le second jeu d'intensité du RMS (GPIO14) |
+| Wh à ajouter, Date de fin | Énergie à charger et échéance, transmises au RMS |
 
-### Services
+### Automatismes
 
-* Changement de mode
-* Réglage du courant
+| Entité | Rôle |
+|---|---|
+| Action au débranchement | Mode appliqué quand la voiture est débranchée. **Arrêt** par défaut : choisir **Auto** pour que la borne soit prête au branchement suivant |
+| Entité SOC véhicule | Capteur Home Assistant qui donne la batterie du véhicule en % |
+| SOC véhicule cible, Utiliser SOC véhicule cible | À la cible, une charge en Manuel ou Semi-auto repasse en Auto, et l'action heures creuses est coupée pendant 8 h |
+| Mode Manuel / HC/HP - source intensité | Choix de l'intensité principale ou secondaire en mode Manuel |
 
----
+En Auto, la borne peut donc continuer sur le surplus solaire une fois la cible atteinte. En quittant le mode Manuel, **I charge manual** revient au courant minimum.
 
-## 🧱 Architecture
+### Mesures
 
-* Communication locale via HTTP (API REST)
-* ESP32 RMS VE
-* Compatible :
+- État de la liaison (pas de véhicule, connecté, en charge, défaut).
+- Courant, puissance et temps de charge.
+- Recharge cumulée, utilisable dans le tableau de bord Énergie.
+- Diagnostic : version du RMS, dépassements, limites de courant. Certains capteurs sont désactivés par défaut.
 
-  * Version H3rv3
-  * Version Pedro
+> La puissance affichée est une **estimation** (consigne de courant × tension réglée) : le RMS ne mesure pas la charge du véhicule.
 
----
+### Réglages du RMS
 
-## ⚠️ Limites
+Courants minimum et maximum des deux jeux, tension réseau, puissance d'abonnement, seuil de régulation, bande morte, mode et courant au démarrage, etc. Ils sont lus et enregistrés directement dans le RMS.
 
-* ❌ Pas de logique intelligente intégrée
-* ❌ Dépend de l’API RMS VE
-* ❌ Nécessite une borne fonctionnelle sur le réseau local
+### Actions pour vos automatisations
 
----
+```yaml
+- action: ve_router.set_mode
+  data:
+    mode: Auto          # Auto, Semi-auto, Manuel ou Arrêt
 
-## 📚 Projet RMS VE
+- action: ve_router.set_current
+  data:
+    current: 16         # ampères
+```
 
-Le RMS VE est une solution open-source basée sur le système RMS F1ATB.
+Avec plusieurs bornes, ajouter `device_id` pour préciser laquelle.
 
-### Fonctionnalités principales :
+## Heures creuses
 
-* ☀️ Gestion du surplus photovoltaïque
-* 📈 Suivi temps réel de la charge
-* ⏱️ Programmation heures creuses
-* 🖥️ Interface web intégrée
-* 📟 Support écran OLED
+Les heures creuses ne sont pas un mode de la borne. Elles se programment dans la page **Actions** du RMS, avec l'action HC/HP du GPIO5. Pendant la plage, en mode Auto et voiture branchée, le RMS charge au moins au courant manuel, même sans soleil. Les détails sont dans le [mode d'emploi](docs/MODE_EMPLOI.md#6-hchp).
 
-📖 Documentation :
-https://acloud9.zaclys.com/index.php/s/73zkjdsWS4FFF32
+## Carte pour le tableau de bord
 
-💬 Présentation :
-https://f1atb.fr/forum_f1atb/thread-1717.html
+La carte n'est plus incluse dans l'intégration depuis la version 0.13.0. Elle a son propre dépôt : **[Borne VE Card](https://github.com/Geosr600/borne-ve-card)**.
 
----
+[![Ouvrir la carte dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Geosr600&repository=borne-ve-card&category=plugin)
 
-## 👥 Crédits
+## En cas de problème
 
-Projet RMS VE :
+- **Connexion impossible** : vérifier que la page web de la borne s'ouvre depuis le même réseau que Home Assistant.
+- **Interrupteur GPIO indisponible** : son numéro d'action est resté à 0. Le renseigner avec **Reconfigurer**.
+- **La borne ne charge pas au branchement** : vérifier qu'elle n'est pas en mode Arrêt, puis régler **Action au débranchement** sur Auto.
 
-* André F1ATB
-* Cmichel
-* H3rv3
-* Rakibou
+Pour tout autre problème, ouvrir une [issue](https://github.com/Geosr600/ha-rms-ve/issues).
 
-Intégration Home Assistant :
+## Le projet RMS VE
 
-* GeoSR
+- [Documentation du RMS VE](https://acloud9.zaclys.com/index.php/s/73zkjdsWS4FFF32)
+- [Présentation et discussion sur le forum F1ATB](https://f1atb.fr/forum_f1atb/thread-1717.html)
 
----
+## Crédits
 
-## ⭐ Support
+- **RMS VE** : André F1ATB, Cmichel, H3rv3, Rakibou
+- **Intégration Home Assistant** : GeoSR
 
-Si cette intégration vous est utile :
-👉 pensez à laisser une ⭐ sur GitHub
+Si l'intégration vous est utile, pensez à laisser une ⭐ sur GitHub.

@@ -20,7 +20,7 @@ Exemple :
 
 ## 2. Configuration initiale de l’intégration
 
-Dans Home Assistant, ouvrez :
+Ces champs sont demandés à l'ajout de l'intégration. Pour les modifier ensuite, ouvrez dans Home Assistant :
 
 ```text
 Paramètres → Appareils et services → RMS VE → Reconfigurer
@@ -42,7 +42,7 @@ Exemple :
 
 ## 3. Action au débranchement
 
-**Action au débranchement** choisit le mode appliqué quand la voiture est débranchée : Auto, Semi-auto, Manuel, Arrêt ou ne rien faire. Avec **Auto**, la borne est prête pour le branchement suivant, même après une charge en Manuel.
+**Action au débranchement** choisit le mode appliqué quand la voiture est débranchée : Auto, Semi-auto, Manuel, Arrêt ou ne rien faire. Le réglage par défaut est **Arrêt**. Avec **Auto**, la borne est prête pour le branchement suivant, même après une charge en Manuel.
 
 Au branchement, la borne garde son mode.
 
