@@ -15,6 +15,8 @@ La régulation sur le surplus solaire reste faite par le RMS. L'intégration aff
 
 ### Avec HACS
 
+Depuis Home Assistant 2026.11, HACS s'appelle **Marketplace**. Les boutons ci-dessous ouvrent la bonne page.
+
 **1. Télécharger l'intégration** (le bouton ouvre votre Home Assistant) :
 
 [![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Geosr600&repository=ha-rms-ve&category=integration)
