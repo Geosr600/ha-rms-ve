@@ -126,6 +126,13 @@ class VERouterApi:
             resp.raise_for_status()
             await resp.text()
 
+    async def set_night_request(self, on: bool) -> None:
+        async with self._session.get(
+            f"{self.base_url}/setNuit?on={int(on)}", timeout=10
+        ) as resp:
+            resp.raise_for_status()
+            await resp.text()
+
     async def set_gpio(self, gpio: int, out: bool | int) -> None:
         value = 1 if bool(out) else 0
         async with self._session.get(

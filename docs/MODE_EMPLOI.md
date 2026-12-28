@@ -105,6 +105,12 @@ L'interrupteur **GPIO 5 - HC/HP** permet de forcer l'action :
 
 Si **Utiliser SOC véhicule cible** est actif, l'action HC/HP est aussi forcée à OFF pendant 8 h quand la cible est atteinte.
 
+### Charge de nuit demandée
+
+L'interrupteur **Charge de nuit demandée** n'apparaît que si le programme du RMS fournit `demandeNuit` dans `/data`, c'est-à-dire avec un bouton tactile et une LED ajoutés sur le connecteur J7. Le programme d'origine ne le fait pas.
+
+Il indique et modifie la demande de charge pour une nuit. Il ne lance pas la charge lui-même : c'est à une automatisation Home Assistant de le faire. Après l'installation de ce programme sur la borne, rechargez l'intégration pour faire apparaître l'interrupteur.
+
 ## 7. Réglages au redémarrage du RMS
 
 | Entité | Rôle |

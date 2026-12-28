@@ -21,7 +21,7 @@ async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> Non
     data = hass.data[DOMAIN][entry.entry_id]
     coordinator = data["coordinator"]
     api = data["api"]
-    async_add_entities([
+    entities: list[SwitchEntity] = [
         VERouterForceActionSwitch(
             coordinator,
             api,
@@ -43,7 +43,11 @@ async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> Non
             icon="mdi:clock-outline",
         ),
         VERouterSocLimitSwitch(coordinator, api, entry),
-    ])
+    ]
+    # Présent seulement dans le programme du RMS avec bouton et LED sur J7.
+    if "demandeNuit" in (coordinator.data or {}):
+        entities.append(VERouterNightRequestSwitch(coordinator, api, entry))
+    async_add_entities(entities)
 
 
 class VERouterForceActionSwitch(CoordinatorEntity, SwitchEntity):
@@ -125,6 +129,41 @@ class VERouterForceActionSwitch(CoordinatorEntity, SwitchEntity):
             )
         self._fallback_state = False
         self.async_write_ha_state()
+        await self.coordinator.async_request_refresh()
+
+
+class VERouterNightRequestSwitch(CoordinatorEntity, SwitchEntity):
+    """Demande de charge pour une nuit, commune au bouton de la borne et à HA."""
+
+    _attr_name = "Charge de nuit demandée"
+    _attr_icon = "mdi:weather-night"
+
+    def __init__(self, coordinator, api, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._api = api
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_night_request"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return DeviceInfo(
+            identifiers={(DOMAIN, self._entry.entry_id)},
+            name=self._entry.title,
+            manufacturer=MANUFACTURER,
+            model=MODEL,
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        value = (self.coordinator.data or {}).get("demandeNuit")
+        return None if value is None else bool(value)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self._api.set_night_request(True)
+        await self.coordinator.async_request_refresh()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self._api.set_night_request(False)
         await self.coordinator.async_request_refresh()
 
 
