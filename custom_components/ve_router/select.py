@@ -19,6 +19,7 @@ from .const import (
     DOMAIN,
     INTENSITY_SOURCE_BY_LABEL,
     INTENSITY_SOURCE_LABELS,
+    J7_BUTTONS,
     MANUFACTURER,
     MODEL,
     MODE_BY_LABEL,
@@ -32,14 +33,22 @@ from .const import (
 # Fonctions des GPIO 32 et 33 (connecteur J7), numérotées par le programme du RMS.
 J7_FUNCTIONS = {
     0: "Rien",
-    1: "Bouton",
+    1: "Bouton tactile TTP223",
     2: "LED - HC une fois demandé",
     3: "LED - voiture en charge",
     4: "LED - voiture branchée",
     5: "LED - erreur",
+    6: "Bouton poussoir (contact au GND)",
 }
-# Le programme de la version 0.15.0 s'arrête à la fonction 3.
-J7_FUNCTIONS_V1 = {key: J7_FUNCTIONS[key] for key in range(4)}
+
+
+def j7_functions(data: dict) -> dict[int, str]:
+    """Fonctions connues du programme de la borne, qui les annonce depuis la version .hc6."""
+    last = data.get("J7_max")
+    if last is None:
+        last = 5 if "J7_32_court" in data else 3
+    return {key: label for key, label in J7_FUNCTIONS.items() if key <= last}
+
 
 # Actions du bouton, avec le programme qui permet de les choisir.
 J7_PRESS_ACTIONS = {
@@ -171,8 +180,7 @@ class VERouterJ7FunctionSelect(CoordinatorEntity, SelectEntity):
         self._gpio = gpio
         self._attr_name = f"GPIO {gpio} - fonction"
         self._attr_unique_id = f"{entry.entry_id}_j7_{gpio}"
-        extended = f"J7_{gpio}_court" in (coordinator.data or {})
-        self._functions = J7_FUNCTIONS if extended else J7_FUNCTIONS_V1
+        self._functions = j7_functions(coordinator.data or {})
         self._attr_options = list(self._functions.values())
 
     @property
@@ -224,8 +232,9 @@ class VERouterJ7PressSelect(CoordinatorEntity, SelectEntity):
 
     @property
     def available(self) -> bool:
-        # Sans objet si ce GPIO n'est pas réglé sur « Bouton ».
-        return super().available and (self.coordinator.data or {}).get(f"J7_{self._gpio}") == 1
+        # Sans objet si ce GPIO n'est pas réglé sur un bouton.
+        function = (self.coordinator.data or {}).get(f"J7_{self._gpio}")
+        return super().available and function in J7_BUTTONS
 
     @property
     def current_option(self):

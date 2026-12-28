@@ -6,7 +6,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, MANUFACTURER, MODEL
+from .const import DOMAIN, J7_BUTTONS, MANUFACTURER, MODEL
 
 # Compteurs d'appuis du RMS, remis à zéro à son démarrage.
 COUNTERS = {"nc": "appui_court", "nl": "appui_long"}
@@ -41,7 +41,8 @@ class VERouterJ7ButtonEvent(CoordinatorEntity, EventEntity):
 
     @property
     def available(self) -> bool:
-        return super().available and (self.coordinator.data or {}).get(f"J7_{self._gpio}") == 1
+        function = (self.coordinator.data or {}).get(f"J7_{self._gpio}")
+        return super().available and function in J7_BUTTONS
 
     @callback
     def _handle_coordinator_update(self) -> None:

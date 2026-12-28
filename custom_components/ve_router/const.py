@@ -73,6 +73,9 @@ PLUG_ACTION_TO_MODE = {
     PLUG_ACTION_ARRET: MODE_ARRET,
 }
 
+# Fonctions du RMS qui font d'un GPIO de J7 un bouton : TTP223 et poussoir au GND.
+J7_BUTTONS = (1, 6)
+
 SERVICE_SET_MODE = "set_mode"
 SERVICE_SET_CURRENT = "set_current"
 

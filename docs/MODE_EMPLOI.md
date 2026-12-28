@@ -137,7 +137,8 @@ Ces réglages sont aussi dans la page **Paramètres** de la borne, avec les vers
 | Choix | Effet |
 |---|---|
 | Rien | GPIO non utilisé (par défaut) |
-| Bouton | Appui court et appui long (2 s) |
+| Bouton tactile TTP223 | Appui court et appui long (2 s), module alimenté en 3,3 V |
+| Bouton poussoir (contact au GND) | Appui court et appui long (2 s), simple contact entre le GPIO et GND (à partir de la version `.hc6`) |
 | LED - HC une fois demandé | Allumée quand HC une fois est demandé |
 | LED - voiture en charge | Allumée quand la voiture charge |
 | LED - voiture branchée | Allumée quand une voiture est branchée (versions `.nuit` et `.hc`) |
