@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from aiohttp import ClientError
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import HomeAssistantError
@@ -28,21 +29,34 @@ from .const import (
     PLUG_ACTIONS,
 )
 
+# Fonctions des GPIO 32 et 33 (connecteur J7), numérotées par le programme du RMS.
+J7_FUNCTIONS = {
+    0: "Rien",
+    1: "Bouton",
+    2: "LED - nuit demandée",
+    3: "LED - voiture en charge",
+}
+
 # Seuls modes proposés par la page BorneVE du RMS pour le démarrage.
 DEFAULT_MODES = (MODE_AUTO, MODE_SEMI_AUTO, MODE_MANUEL)
 
 
 async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> None:
     data = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        [
-            VERouterModeSelect(data["coordinator"], data["api"], entry),
-            VERouterDefaultModeSelect(data["coordinator"], data["api"], entry),
-            VERouterOnUnplugActionSelect(entry),
-            VERouterManualIntensitySourceSelect(entry),
-            VERouterHchpIntensitySourceSelect(entry),
-        ]
+    entities: list[SelectEntity] = [
+        VERouterModeSelect(data["coordinator"], data["api"], entry),
+        VERouterDefaultModeSelect(data["coordinator"], data["api"], entry),
+        VERouterOnUnplugActionSelect(entry),
+        VERouterManualIntensitySourceSelect(entry),
+        VERouterHchpIntensitySourceSelect(entry),
+    ]
+    # Absents du programme d'origine du RMS.
+    entities.extend(
+        VERouterJ7FunctionSelect(data["coordinator"], data["api"], entry, gpio)
+        for gpio in (32, 33)
+        if f"J7_{gpio}" in (data["coordinator"].data or {})
     )
+    async_add_entities(entities)
 
 
 class VERouterModeSelect(CoordinatorEntity, SelectEntity):
@@ -109,6 +123,52 @@ class VERouterDefaultModeSelect(CoordinatorEntity, SelectEntity):
             await self._api.update_param("modeChargeDefaut", MODE_BY_LABEL[option])
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
+        await self.coordinator.async_request_refresh()
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return DeviceInfo(
+            identifiers={(DOMAIN, self._entry.entry_id)},
+            name=self._entry.title,
+            manufacturer=MANUFACTURER,
+            model=MODEL,
+        )
+
+
+class VERouterJ7FunctionSelect(CoordinatorEntity, SelectEntity):
+    """Rôle d'un GPIO libre du connecteur J7, mémorisé par le RMS."""
+
+    _attr_icon = "mdi:gesture-tap-button"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator, api, entry: ConfigEntry, gpio: int) -> None:
+        super().__init__(coordinator)
+        self._api = api
+        self._entry = entry
+        self._gpio = gpio
+        self._attr_name = f"GPIO {gpio} - fonction"
+        self._attr_unique_id = f"{entry.entry_id}_j7_{gpio}"
+        self._attr_options = list(J7_FUNCTIONS.values())
+
+    @property
+    def _function(self):
+        return (self.coordinator.data or {}).get(f"J7_{self._gpio}")
+
+    @property
+    def available(self) -> bool:
+        # -1 : le RMS utilise déjà ce GPIO (source UxI, sonde, écran).
+        return super().available and self._function in J7_FUNCTIONS
+
+    @property
+    def current_option(self):
+        return J7_FUNCTIONS.get(self._function)
+
+    async def async_select_option(self, option: str) -> None:
+        function = next(key for key, label in J7_FUNCTIONS.items() if label == option)
+        try:
+            await self._api.set_j7_function(self._gpio, function)
+        except ClientError as err:
+            raise HomeAssistantError(f"Le RMS a refusé le réglage : {err}") from err
         await self.coordinator.async_request_refresh()
 
     @property

@@ -133,6 +133,13 @@ class VERouterApi:
             resp.raise_for_status()
             await resp.text()
 
+    async def set_j7_function(self, gpio: int, function: int) -> None:
+        async with self._session.get(
+            f"{self.base_url}/setJ7?gpio={int(gpio)}&f={int(function)}", timeout=10
+        ) as resp:
+            resp.raise_for_status()
+            await resp.text()
+
     async def set_gpio(self, gpio: int, out: bool | int) -> None:
         value = 1 if bool(out) else 0
         async with self._session.get(

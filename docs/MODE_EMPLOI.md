@@ -107,9 +107,22 @@ Si **Utiliser SOC véhicule cible** est actif, l'action HC/HP est aussi forcée 
 
 ### Charge de nuit demandée
 
-L'interrupteur **Charge de nuit demandée** n'apparaît que si le programme du RMS fournit `demandeNuit` dans `/data`, c'est-à-dire avec un bouton tactile et une LED ajoutés sur le connecteur J7. Le programme d'origine ne le fait pas.
+L'interrupteur **Charge de nuit demandée** n'apparaît que si le programme du RMS fournit `demandeNuit` dans `/data`, c'est-à-dire avec la version modifiée qui gère un bouton et des LEDs sur le connecteur J7. Le programme d'origine ne le fait pas.
 
 Il indique et modifie la demande de charge pour une nuit. Il ne lance pas la charge lui-même : c'est à une automatisation Home Assistant de le faire. Après l'installation de ce programme sur la borne, rechargez l'intégration pour faire apparaître l'interrupteur.
+
+### Fonctions des GPIO 32 et 33
+
+Avec ce même programme modifié, deux réglages **GPIO 32 - fonction** et **GPIO 33 - fonction** choisissent ce qui est branché sur le connecteur J7 :
+
+| Choix | Effet |
+|---|---|
+| Rien | GPIO non utilisé (par défaut) |
+| Bouton | Appui court : coupe la charge si une voiture est branchée. Appui long de 2 s : demande ou annule la charge d'une nuit |
+| LED - nuit demandée | Allumée quand la charge d'une nuit est demandée |
+| LED - voiture en charge | Allumée quand la voiture charge |
+
+Le RMS garde ces réglages en mémoire. Ils sont indisponibles s'il utilise déjà ces GPIO (source UxI, sonde, écran). Faites le câblage avant de choisir la fonction, et ne réglez jamais sur LED un GPIO relié à un bouton.
 
 ## 7. Réglages au redémarrage du RMS
 
