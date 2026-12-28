@@ -133,6 +133,14 @@ class VERouterApi:
             resp.raise_for_status()
             await resp.text()
 
+    async def set_hc_mode(self, mode: int) -> None:
+        """Heures creuses : 0 = HC/HP standard, 1 = HC une fois."""
+        async with self._session.get(
+            f"{self.base_url}/setNuit?mode={int(mode)}", timeout=10
+        ) as resp:
+            resp.raise_for_status()
+            await resp.text()
+
     async def set_j7(self, gpio: int, key: str, value: int) -> None:
         """Règle un GPIO de J7 : « f » (fonction), « court » ou « long » (actions du bouton)."""
         async with self._session.get(

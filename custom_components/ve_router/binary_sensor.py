@@ -13,7 +13,7 @@ async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> Non
         VERouterAutoRegulationAvailableBinarySensor(coordinator, entry),
         VERouterInternalHCBinarySensor(coordinator, entry),
     ]
-    # Présent seulement si la borne gère elle-même la charge de nuit.
+    # Présent seulement si la borne gère elle-même la charge en heures creuses.
     if "nuitEnCours" in (coordinator.data or {}):
         entities.append(VERouterNightChargeBinarySensor(coordinator, entry))
     async_add_entities(entities)
@@ -59,4 +59,4 @@ class VERouterInternalHCBinarySensor(_BaseBinary):
 
 class VERouterNightChargeBinarySensor(_BaseBinary):
     def __init__(self, coordinator, entry):
-        super().__init__(coordinator, entry, "Charge de nuit en cours", "night_charge", "nuitEnCours", "mdi:weather-night")
+        super().__init__(coordinator, entry, "Charge HC en cours", "night_charge", "nuitEnCours", "mdi:weather-night")

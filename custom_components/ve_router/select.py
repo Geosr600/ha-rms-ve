@@ -33,7 +33,7 @@ from .const import (
 J7_FUNCTIONS = {
     0: "Rien",
     1: "Bouton",
-    2: "LED - nuit demandée",
+    2: "LED - HC une fois demandé",
     3: "LED - voiture en charge",
     4: "LED - voiture branchée",
     5: "LED - erreur",
@@ -46,9 +46,11 @@ J7_PRESS_ACTIONS = {
     0: "Home Assistant seulement",
     1: "Couper la charge",
     2: "Passer au mode suivant",
-    3: "Demander ou annuler la nuit",
+    3: "Demander ou annuler HC une fois",
 }
 J7_PRESSES = {"court": "appui court", "long": "appui long"}
+
+HC_MODES = {0: "HC/HP standard", 1: "HC une fois"}
 
 # Seuls modes proposés par la page BorneVE du RMS pour le démarrage.
 DEFAULT_MODES = (MODE_AUTO, MODE_SEMI_AUTO, MODE_MANUEL)
@@ -75,6 +77,8 @@ async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> Non
         for press in J7_PRESSES
         if f"J7_{gpio}_{press}" in (data["coordinator"].data or {})
     )
+    if "modeHC" in (data["coordinator"].data or {}):
+        entities.append(VERouterHcModeSelect(data["coordinator"], data["api"], entry))
     async_add_entities(entities)
 
 
@@ -233,6 +237,42 @@ class VERouterJ7PressSelect(CoordinatorEntity, SelectEntity):
         action = next(key for key, label in J7_PRESS_ACTIONS.items() if label == option)
         try:
             await self._api.set_j7(self._gpio, self._press, action)
+        except ClientError as err:
+            raise HomeAssistantError(f"Le RMS a refusé le réglage : {err}") from err
+        await self.coordinator.async_request_refresh()
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return DeviceInfo(
+            identifiers={(DOMAIN, self._entry.entry_id)},
+            name=self._entry.title,
+            manufacturer=MANUFACTURER,
+            model=MODEL,
+        )
+
+
+class VERouterHcModeSelect(CoordinatorEntity, SelectEntity):
+    """Charge à chaque plage HC/HP, ou une seule fois sur demande."""
+
+    _attr_name = "Charge en heures creuses"
+    _attr_icon = "mdi:weather-night"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator, api, entry: ConfigEntry) -> None:
+        super().__init__(coordinator)
+        self._api = api
+        self._entry = entry
+        self._attr_unique_id = f"{entry.entry_id}_hc_mode"
+        self._attr_options = list(HC_MODES.values())
+
+    @property
+    def current_option(self):
+        return HC_MODES.get((self.coordinator.data or {}).get("modeHC"))
+
+    async def async_select_option(self, option: str) -> None:
+        mode = next(key for key, label in HC_MODES.items() if label == option)
+        try:
+            await self._api.set_hc_mode(mode)
         except ClientError as err:
             raise HomeAssistantError(f"Le RMS a refusé le réglage : {err}") from err
         await self.coordinator.async_request_refresh()

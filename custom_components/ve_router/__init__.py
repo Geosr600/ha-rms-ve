@@ -216,12 +216,14 @@ async def _apply_target_soc_limit(
 
     current_mode = int(coordinator.data.get("mode", MODE_AUTO) or MODE_AUTO)
     num_gpio5 = int(entry.data.get(CONF_GPIO5_ACTION_NUMBER, DEFAULT_GPIO5_ACTION_NUMBER) or 0)
-    night = coordinator.data.get("nuitEnCours")
-    if night is None:
+    # « HC une fois » : la borne gère la demande elle-même, hors demande la plage est sans effet.
+    # Le programme .nuit n'a que ce mode et n'envoie pas modeHC.
+    data = coordinator.data
+    once = "nuitEnCours" in data and data.get("modeHC", 1) == 1
+    if not once:
         hc_on = num_gpio5 > 0 and action_is_on((coordinator.data or {}).get("actions", {}), num_gpio5)
     else:
-        # La borne gère la nuit elle-même : hors demande, la plage HC/HP est sans effet.
-        hc_on = bool(night)
+        hc_on = bool(data["nuitEnCours"])
     forced_by_hc = current_mode == MODE_AUTO and hc_on and _vehicle_connected(coordinator)
     if current_mode not in {MODE_MANUEL, MODE_SEMI_AUTO} and not forced_by_hc:
         return
@@ -256,10 +258,10 @@ async def _apply_target_soc_limit(
         entry.title,
     )
     if hc_on:
-        if night is None:
-            await async_stop_action(coordinator, api, num_gpio5)
-        else:
+        if once:
             await api.set_night_request(False)
+        else:
+            await async_stop_action(coordinator, api, num_gpio5)
     if current_mode != MODE_AUTO:
         await api.set_mode(MODE_AUTO)
     await async_sync_gpio14_for_intensity_source(

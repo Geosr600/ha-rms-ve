@@ -133,9 +133,9 @@ class VERouterForceActionSwitch(CoordinatorEntity, SwitchEntity):
 
 
 class VERouterNightRequestSwitch(CoordinatorEntity, SwitchEntity):
-    """Demande de charge pour une nuit, commune au bouton de la borne et à HA."""
+    """Demande de charge pour une seule plage HC, commune au bouton de la borne et à HA."""
 
-    _attr_name = "Charge de nuit demandée"
+    _attr_name = "HC une fois demandé"
     _attr_icon = "mdi:weather-night"
 
     def __init__(self, coordinator, api, entry: ConfigEntry) -> None:
@@ -152,6 +152,11 @@ class VERouterNightRequestSwitch(CoordinatorEntity, SwitchEntity):
             manufacturer=MANUFACTURER,
             model=MODEL,
         )
+
+    @property
+    def available(self) -> bool:
+        # En HC/HP standard, la borne charge à chaque plage : il n'y a rien à demander.
+        return super().available and (self.coordinator.data or {}).get("modeHC", 1) == 1
 
     @property
     def is_on(self) -> bool | None:

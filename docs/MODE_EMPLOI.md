@@ -105,36 +105,45 @@ L'interrupteur **GPIO 5 - HC/HP** permet de forcer l'action :
 
 Si **Utiliser SOC véhicule cible** est actif, l'action HC/HP est aussi forcée à OFF pendant 8 h quand la cible est atteinte.
 
-### Charge de nuit demandée
+### HC/HP standard ou HC une fois
 
-L'interrupteur **Charge de nuit demandée** n'apparaît que si le programme du RMS fournit `demandeNuit` dans `/data`, c'est-à-dire avec la version modifiée qui gère un bouton et des LEDs sur le connecteur J7. Le programme d'origine ne le fait pas. Après l'installation de ce programme sur la borne, rechargez l'intégration.
+Ces réglages n'apparaissent qu'avec le programme modifié de la borne, qui gère aussi un bouton et des LEDs sur le connecteur J7. Après l'avoir installé sur la borne, rechargez l'intégration.
 
-Avec les versions du programme terminées par `.nuit`, la borne gère la charge de nuit seule, sans automatisation Home Assistant :
+Avec les versions du programme terminées par `.hc`, le réglage **Charge en heures creuses** (aussi dans la page **Paramètres** de la borne) propose :
 
-- la plage de l'action HC/HP n'agit que si la nuit est demandée, par le bouton ou par cet interrupteur ;
+| Choix | Effet |
+|---|---|
+| HC/HP standard | Fonctionnement d'origine : en mode Auto, la borne charge à chaque plage HC/HP |
+| HC une fois (par défaut) | La borne ne charge que pendant la prochaine plage, si vous l'avez demandé |
+
+En **HC une fois**, la borne gère tout elle-même, sans automatisation Home Assistant :
+
+- la demande se fait par le bouton, par la page d'accueil de la borne ou par l'interrupteur **HC une fois demandé** ;
 - au début de la plage, la borne passe en Auto et charge au courant manuel ;
-- à la fin de la plage, la demande s'efface : elle ne vaut que pour une nuit ;
-- passer la borne en Arrêt pendant la charge de nuit annule la demande ;
+- à la fin de la plage, la demande s'efface ;
+- passer la borne en Arrêt pendant cette charge annule la demande ;
 - si **Utiliser SOC véhicule cible** est actif, la demande est annulée quand la cible est atteinte.
 
-Le capteur **Charge de nuit en cours** indique que la plage est ON et que la nuit est demandée.
+En **HC/HP standard**, il n'y a rien à demander : l'interrupteur est indisponible, l'action correspondante du bouton et sa LED sont sans effet.
 
-Avec la version précédente (terminée par `.btn`), la borne ne lance pas la charge elle-même : c'est à une automatisation de le faire.
+Le capteur **Charge HC en cours** indique que les heures creuses sont actives dans la borne.
+
+Les versions `.nuit` ne connaissent que HC une fois. Avec la version `.btn`, la borne ne lance pas la charge elle-même : c'est à une automatisation de le faire.
 
 ### Bouton et LED sur les GPIO 32 et 33
 
-Ces réglages sont aussi dans la page **Paramètres** de la borne, avec les versions `.nuit`. **GPIO 32 - fonction** et **GPIO 33 - fonction** choisissent ce qui est branché sur le connecteur J7 :
+Ces réglages sont aussi dans la page **Paramètres** de la borne, avec les versions `.nuit` et `.hc`. **GPIO 32 - fonction** et **GPIO 33 - fonction** choisissent ce qui est branché sur le connecteur J7 :
 
 | Choix | Effet |
 |---|---|
 | Rien | GPIO non utilisé (par défaut) |
 | Bouton | Appui court et appui long (2 s) |
-| LED - nuit demandée | Allumée quand la charge d'une nuit est demandée |
+| LED - HC une fois demandé | Allumée quand HC une fois est demandé |
 | LED - voiture en charge | Allumée quand la voiture charge |
-| LED - voiture branchée | Allumée quand une voiture est branchée (versions `.nuit`) |
-| LED - erreur | Allumée quand la borne est en défaut (versions `.nuit`) |
+| LED - voiture branchée | Allumée quand une voiture est branchée (versions `.nuit` et `.hc`) |
+| LED - erreur | Allumée quand la borne est en défaut (versions `.nuit` et `.hc`) |
 
-Pour un bouton, **appui court** et **appui long** ont chacun leur action : **Couper la charge** (défaut de l'appui court, seulement si une voiture est branchée), **Passer au mode suivant**, **Demander ou annuler la nuit** (défaut de l'appui long) ou **Home Assistant seulement**.
+Pour un bouton, **appui court** et **appui long** ont chacun leur action : **Couper la charge** (défaut de l'appui court, seulement si une voiture est branchée), **Passer au mode suivant**, **Demander ou annuler HC une fois** (défaut de l'appui long) ou **Home Assistant seulement**.
 
 Dans tous les cas, l'entité **Bouton GPIO 32** ou **Bouton GPIO 33** signale les appuis à Home Assistant (`appui_court` ou `appui_long`), à la lecture suivante de la borne. L'attribut `nombre` compte les appuis reçus depuis la lecture précédente :
 
