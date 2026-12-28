@@ -133,9 +133,10 @@ class VERouterApi:
             resp.raise_for_status()
             await resp.text()
 
-    async def set_j7_function(self, gpio: int, function: int) -> None:
+    async def set_j7(self, gpio: int, key: str, value: int) -> None:
+        """Règle un GPIO de J7 : « f » (fonction), « court » ou « long » (actions du bouton)."""
         async with self._session.get(
-            f"{self.base_url}/setJ7?gpio={int(gpio)}&f={int(function)}", timeout=10
+            f"{self.base_url}/setJ7?gpio={int(gpio)}&{key}={int(value)}", timeout=10
         ) as resp:
             resp.raise_for_status()
             await resp.text()

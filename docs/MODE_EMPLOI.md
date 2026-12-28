@@ -107,20 +107,46 @@ Si **Utiliser SOC véhicule cible** est actif, l'action HC/HP est aussi forcée 
 
 ### Charge de nuit demandée
 
-L'interrupteur **Charge de nuit demandée** n'apparaît que si le programme du RMS fournit `demandeNuit` dans `/data`, c'est-à-dire avec la version modifiée qui gère un bouton et des LEDs sur le connecteur J7. Le programme d'origine ne le fait pas.
+L'interrupteur **Charge de nuit demandée** n'apparaît que si le programme du RMS fournit `demandeNuit` dans `/data`, c'est-à-dire avec la version modifiée qui gère un bouton et des LEDs sur le connecteur J7. Le programme d'origine ne le fait pas. Après l'installation de ce programme sur la borne, rechargez l'intégration.
 
-Il indique et modifie la demande de charge pour une nuit. Il ne lance pas la charge lui-même : c'est à une automatisation Home Assistant de le faire. Après l'installation de ce programme sur la borne, rechargez l'intégration pour faire apparaître l'interrupteur.
+Avec les versions du programme terminées par `.nuit`, la borne gère la charge de nuit seule, sans automatisation Home Assistant :
 
-### Fonctions des GPIO 32 et 33
+- la plage de l'action HC/HP n'agit que si la nuit est demandée, par le bouton ou par cet interrupteur ;
+- au début de la plage, la borne passe en Auto et charge au courant manuel ;
+- à la fin de la plage, la demande s'efface : elle ne vaut que pour une nuit ;
+- passer la borne en Arrêt pendant la charge de nuit annule la demande ;
+- si **Utiliser SOC véhicule cible** est actif, la demande est annulée quand la cible est atteinte.
 
-Avec ce même programme modifié, deux réglages **GPIO 32 - fonction** et **GPIO 33 - fonction** choisissent ce qui est branché sur le connecteur J7 :
+Le capteur **Charge de nuit en cours** indique que la plage est ON et que la nuit est demandée.
+
+Avec la version précédente (terminée par `.btn`), la borne ne lance pas la charge elle-même : c'est à une automatisation de le faire.
+
+### Bouton et LED sur les GPIO 32 et 33
+
+Ces réglages sont aussi dans la page **Paramètres** de la borne, avec les versions `.nuit`. **GPIO 32 - fonction** et **GPIO 33 - fonction** choisissent ce qui est branché sur le connecteur J7 :
 
 | Choix | Effet |
 |---|---|
 | Rien | GPIO non utilisé (par défaut) |
-| Bouton | Appui court : coupe la charge si une voiture est branchée. Appui long de 2 s : demande ou annule la charge d'une nuit |
+| Bouton | Appui court et appui long (2 s) |
 | LED - nuit demandée | Allumée quand la charge d'une nuit est demandée |
 | LED - voiture en charge | Allumée quand la voiture charge |
+| LED - voiture branchée | Allumée quand une voiture est branchée (versions `.nuit`) |
+| LED - erreur | Allumée quand la borne est en défaut (versions `.nuit`) |
+
+Pour un bouton, **appui court** et **appui long** ont chacun leur action : **Couper la charge** (défaut de l'appui court, seulement si une voiture est branchée), **Passer au mode suivant**, **Demander ou annuler la nuit** (défaut de l'appui long) ou **Home Assistant seulement**.
+
+Dans tous les cas, l'entité **Bouton GPIO 32** ou **Bouton GPIO 33** signale les appuis à Home Assistant (`appui_court` ou `appui_long`), à la lecture suivante de la borne. L'attribut `nombre` compte les appuis reçus depuis la lecture précédente :
+
+```yaml
+triggers:
+  - trigger: event.received
+    target:
+      entity_id: event.borne_de_recharge_bouton_gpio_33
+    options:
+      event_type:
+        - appui_long
+```
 
 Le RMS garde ces réglages en mémoire. Ils sont indisponibles s'il utilise déjà ces GPIO (source UxI, sonde, écran). Faites le câblage avant de choisir la fonction, et ne réglez jamais sur LED un GPIO relié à un bouton.
 

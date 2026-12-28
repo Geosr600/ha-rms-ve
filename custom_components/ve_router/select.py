@@ -35,7 +35,20 @@ J7_FUNCTIONS = {
     1: "Bouton",
     2: "LED - nuit demandée",
     3: "LED - voiture en charge",
+    4: "LED - voiture branchée",
+    5: "LED - erreur",
 }
+# Le programme de la version 0.15.0 s'arrête à la fonction 3.
+J7_FUNCTIONS_V1 = {key: J7_FUNCTIONS[key] for key in range(4)}
+
+# Actions du bouton, avec le programme qui permet de les choisir.
+J7_PRESS_ACTIONS = {
+    0: "Home Assistant seulement",
+    1: "Couper la charge",
+    2: "Passer au mode suivant",
+    3: "Demander ou annuler la nuit",
+}
+J7_PRESSES = {"court": "appui court", "long": "appui long"}
 
 # Seuls modes proposés par la page BorneVE du RMS pour le démarrage.
 DEFAULT_MODES = (MODE_AUTO, MODE_SEMI_AUTO, MODE_MANUEL)
@@ -55,6 +68,12 @@ async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> Non
         VERouterJ7FunctionSelect(data["coordinator"], data["api"], entry, gpio)
         for gpio in (32, 33)
         if f"J7_{gpio}" in (data["coordinator"].data or {})
+    )
+    entities.extend(
+        VERouterJ7PressSelect(data["coordinator"], data["api"], entry, gpio, press)
+        for gpio in (32, 33)
+        for press in J7_PRESSES
+        if f"J7_{gpio}_{press}" in (data["coordinator"].data or {})
     )
     async_add_entities(entities)
 
@@ -148,7 +167,9 @@ class VERouterJ7FunctionSelect(CoordinatorEntity, SelectEntity):
         self._gpio = gpio
         self._attr_name = f"GPIO {gpio} - fonction"
         self._attr_unique_id = f"{entry.entry_id}_j7_{gpio}"
-        self._attr_options = list(J7_FUNCTIONS.values())
+        extended = f"J7_{gpio}_court" in (coordinator.data or {})
+        self._functions = J7_FUNCTIONS if extended else J7_FUNCTIONS_V1
+        self._attr_options = list(self._functions.values())
 
     @property
     def _function(self):
@@ -157,16 +178,61 @@ class VERouterJ7FunctionSelect(CoordinatorEntity, SelectEntity):
     @property
     def available(self) -> bool:
         # -1 : le RMS utilise déjà ce GPIO (source UxI, sonde, écran).
-        return super().available and self._function in J7_FUNCTIONS
+        return super().available and self._function in self._functions
 
     @property
     def current_option(self):
-        return J7_FUNCTIONS.get(self._function)
+        return self._functions.get(self._function)
 
     async def async_select_option(self, option: str) -> None:
-        function = next(key for key, label in J7_FUNCTIONS.items() if label == option)
+        function = next(key for key, label in self._functions.items() if label == option)
         try:
-            await self._api.set_j7_function(self._gpio, function)
+            await self._api.set_j7(self._gpio, "f", function)
+        except ClientError as err:
+            raise HomeAssistantError(f"Le RMS a refusé le réglage : {err}") from err
+        await self.coordinator.async_request_refresh()
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return DeviceInfo(
+            identifiers={(DOMAIN, self._entry.entry_id)},
+            name=self._entry.title,
+            manufacturer=MANUFACTURER,
+            model=MODEL,
+        )
+
+
+class VERouterJ7PressSelect(CoordinatorEntity, SelectEntity):
+    """Ce que fait la borne à l'appui court ou long d'un bouton de J7."""
+
+    _attr_icon = "mdi:gesture-tap"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator, api, entry: ConfigEntry, gpio: int, press: str) -> None:
+        super().__init__(coordinator)
+        self._api = api
+        self._entry = entry
+        self._gpio = gpio
+        self._press = press
+        self._attr_name = f"GPIO {gpio} - {J7_PRESSES[press]}"
+        self._attr_unique_id = f"{entry.entry_id}_j7_{gpio}_{press}"
+        self._attr_options = list(J7_PRESS_ACTIONS.values())
+
+    @property
+    def available(self) -> bool:
+        # Sans objet si ce GPIO n'est pas réglé sur « Bouton ».
+        return super().available and (self.coordinator.data or {}).get(f"J7_{self._gpio}") == 1
+
+    @property
+    def current_option(self):
+        return J7_PRESS_ACTIONS.get(
+            (self.coordinator.data or {}).get(f"J7_{self._gpio}_{self._press}")
+        )
+
+    async def async_select_option(self, option: str) -> None:
+        action = next(key for key, label in J7_PRESS_ACTIONS.items() if label == option)
+        try:
+            await self._api.set_j7(self._gpio, self._press, action)
         except ClientError as err:
             raise HomeAssistantError(f"Le RMS a refusé le réglage : {err}") from err
         await self.coordinator.async_request_refresh()

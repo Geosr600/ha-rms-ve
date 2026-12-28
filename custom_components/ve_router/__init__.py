@@ -42,7 +42,7 @@ from .const import (
 from .coordinator import VERouterCoordinator
 from .gpio_logic import action_is_on, async_stop_action, async_sync_gpio14_for_intensity_source
 
-PLATFORMS = ["sensor", "binary_sensor", "number", "datetime", "select", "switch", "text"]
+PLATFORMS = ["sensor", "binary_sensor", "event", "number", "datetime", "select", "switch", "text"]
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -216,7 +216,12 @@ async def _apply_target_soc_limit(
 
     current_mode = int(coordinator.data.get("mode", MODE_AUTO) or MODE_AUTO)
     num_gpio5 = int(entry.data.get(CONF_GPIO5_ACTION_NUMBER, DEFAULT_GPIO5_ACTION_NUMBER) or 0)
-    hc_on = num_gpio5 > 0 and action_is_on((coordinator.data or {}).get("actions", {}), num_gpio5)
+    night = coordinator.data.get("nuitEnCours")
+    if night is None:
+        hc_on = num_gpio5 > 0 and action_is_on((coordinator.data or {}).get("actions", {}), num_gpio5)
+    else:
+        # La borne gère la nuit elle-même : hors demande, la plage HC/HP est sans effet.
+        hc_on = bool(night)
     forced_by_hc = current_mode == MODE_AUTO and hc_on and _vehicle_connected(coordinator)
     if current_mode not in {MODE_MANUEL, MODE_SEMI_AUTO} and not forced_by_hc:
         return
@@ -251,7 +256,10 @@ async def _apply_target_soc_limit(
         entry.title,
     )
     if hc_on:
-        await async_stop_action(coordinator, api, num_gpio5)
+        if night is None:
+            await async_stop_action(coordinator, api, num_gpio5)
+        else:
+            await api.set_night_request(False)
     if current_mode != MODE_AUTO:
         await api.set_mode(MODE_AUTO)
     await async_sync_gpio14_for_intensity_source(

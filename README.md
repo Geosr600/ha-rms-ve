@@ -106,7 +106,7 @@ Avec plusieurs bornes, ajouter `device_id` pour préciser laquelle.
 
 ## Heures creuses
 
-Les heures creuses ne sont pas un mode de la borne. Elles se programment dans la page **Actions** du RMS, avec l'action HC/HP du GPIO5. Pendant la plage, en mode Auto et voiture branchée, le RMS charge au moins au courant manuel, même sans soleil. Les détails sont dans le [mode d'emploi](docs/MODE_EMPLOI.md#6-hchp).
+Les heures creuses ne sont pas un mode de la borne. Elles se programment dans la page **Actions** du RMS, avec l'action HC/HP du GPIO5. Pendant la plage, en mode Auto et voiture branchée, le RMS charge au moins au courant manuel, même sans soleil. Avec le programme modifié de la borne (charge de nuit interne), elle ne le fait que si la charge de nuit est demandée. Les détails sont dans le [mode d'emploi](docs/MODE_EMPLOI.md#6-hchp).
 
 ## Carte pour le tableau de bord
 
