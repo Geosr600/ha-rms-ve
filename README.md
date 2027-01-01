@@ -81,6 +81,7 @@ En Auto, la borne peut donc continuer sur le surplus solaire une fois la cible a
 
 - État de la liaison (pas de véhicule, connecté, en charge, défaut).
 - Courant, puissance et temps de charge.
+- Plages HC/HP : créneaux ON de l'action HC/HP, lus dans la page **Actions** du RMS toutes les 10 minutes (par exemple `14:00-16:00, 22:00-06:00`).
 - Recharge cumulée, utilisable dans le tableau de bord Énergie.
 - Diagnostic : version du RMS, dépassements, limites de courant. Certains capteurs sont désactivés par défaut.
 
@@ -117,7 +118,7 @@ La carte n'est plus incluse dans l'intégration depuis la version 0.13.0. Elle a
 ## En cas de problème
 
 - **Connexion impossible** : vérifier que la page web de la borne s'ouvre depuis le même réseau que Home Assistant.
-- **Interrupteur GPIO indisponible** : son numéro d'action est resté à 0. Le renseigner avec **Reconfigurer**.
+- **Interrupteur GPIO ou Plages HC/HP indisponible** : le numéro de l'action est resté à 0. Le renseigner avec **Reconfigurer**.
 - **La borne ne charge pas au branchement** : vérifier qu'elle n'est pas en mode Arrêt, puis régler **Action au débranchement** sur Auto.
 
 Pour tout autre problème, ouvrir une [issue](https://github.com/Geosr600/ha-rms-ve/issues).

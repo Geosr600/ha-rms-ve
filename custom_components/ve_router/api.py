@@ -172,8 +172,45 @@ class VERouterApi:
             text = await resp.text()
         return self._parse_actions_payload(text)
 
+    async def get_on_periods(self, num_action: int) -> list[dict[str, str]] | None:
+        """Plages ON programmées d'une action, ou None si elle n'existe pas.
 
-    
+        /ParaFixe contient aussi les mots de passe du RMS : seules les heures de
+        l'action demandée sortent d'ici, le reste n'est ni gardé ni journalisé.
+        """
+        async with self._session.get(f"{self.base_url}/ParaFixe", timeout=10) as resp:
+            resp.raise_for_status()
+            conf = await resp.json(content_type=None)
+        actions = conf.get("Actions") or []
+        if not 0 < num_action < len(actions):
+            return None
+        return self._parse_on_periods(actions[num_action])
+
+    @staticmethod
+    def _parse_on_periods(action: dict[str, Any]) -> list[dict[str, str]]:
+        if not action.get("Actif"):
+            return []
+        # Chaque période commence où finit la précédente. Hfin est en centièmes
+        # d'heure (2250 = 22 h 30) et Type 2 veut dire ON (Actions.h).
+        periods = action.get("Periodes") or action.get("Périodes") or []
+        on: list[list[int]] = []
+        start = 0
+        for period in periods[: int(action.get("NbPeriode", len(periods)))]:
+            end = round(int(period["Hfin"]) * 60 / 100)
+            if int(period["Type"]) == 2 and end > start:
+                if on and on[-1][1] == start:
+                    on[-1][1] = end
+                else:
+                    on.append([start, end])
+            start = end
+        # Les deux morceaux autour de minuit forment une seule plage.
+        if len(on) > 1 and on[0][0] == 0 and on[-1][1] == 1440:
+            on[-1][1] = on.pop(0)[1]
+        return [
+            {"debut": f"{a // 60:02d}:{a % 60:02d}", "fin": f"{b // 60:02d}:{b % 60:02d}"}
+            for a, b in on
+        ]
+
     @staticmethod
     def _parse_actions_payload(text: str) -> dict[str, Any]:
         gs = chr(29)

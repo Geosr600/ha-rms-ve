@@ -127,6 +127,7 @@ async def async_setup_entry(hass, entry: ConfigEntry, async_add_entities) -> Non
         VERouterSensor(coordinator, entry, key, name, value_fn, unit, icon, enabled, diagnostic)
         for key, name, value_fn, unit, icon, enabled, diagnostic in SENSORS
     ]
+    entities.append(VERouterHCPeriodsSensor(coordinator, entry))
     async_add_entities(entities)
 
 
@@ -164,3 +165,28 @@ class VERouterSensor(CoordinatorEntity, SensorEntity):
             manufacturer=MANUFACTURER,
             model=MODEL,
         )
+
+
+class VERouterHCPeriodsSensor(VERouterSensor):
+    """Plages ON de l'action HC/HP, telles que programmées dans la page Actions du RMS."""
+
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(
+            coordinator, entry, "hc_periods", "Plages HC/HP", self._text,
+            None, "mdi:clock-time-ten-outline", True, False,
+        )
+
+    @staticmethod
+    def _text(data):
+        periods = data.get("hc_periods")
+        if periods is None:
+            return None
+        return ", ".join(f"{p['debut']}-{p['fin']}" for p in periods) or "Aucune"
+
+    @property
+    def available(self) -> bool:
+        return super().available and (self.coordinator.data or {}).get("hc_periods") is not None
+
+    @property
+    def extra_state_attributes(self):
+        return {"plages": (self.coordinator.data or {}).get("hc_periods") or []}
